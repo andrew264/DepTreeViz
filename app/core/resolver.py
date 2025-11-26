@@ -1,9 +1,11 @@
+import functools
 import os
 from typing import Dict, List
 
 from .models import DependencyLink, FileBitness, ResolutionStatus, ScannedFile
 
 
+@functools.lru_cache(maxsize=10000)
 def get_directory_distance(path_a: str, path_b: str) -> int:
     dir_a = os.path.dirname(path_a)
     dir_b = os.path.dirname(path_b)
@@ -57,4 +59,5 @@ def resolve_graph(files: List[ScannedFile]) -> List[ScannedFile]:
 
             f.resolved_dependencies.append(link)
 
+    get_directory_distance.cache_clear()
     return files
