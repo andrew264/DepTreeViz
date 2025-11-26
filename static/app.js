@@ -2,6 +2,41 @@ let cy = null;
 let rawData = {};
 let allFiles = [];
 
+const FORM_CONFIG = [
+    { id: 'rootsInput', storageKey: 'viz_roots', type: 'text' },
+    { id: 'whitelistInput', storageKey: 'viz_whitelist', type: 'text' },
+    { id: 'blacklistInput', storageKey: 'viz_blacklist', type: 'text' },
+    { id: 'toggleSymlinks', storageKey: 'viz_symlinks', type: 'checkbox' }
+];
+
+function initFormPersistence() {
+    FORM_CONFIG.forEach(field => {
+        const element = document.getElementById(field.id);
+        if (!element) return;
+
+        const savedValue = localStorage.getItem(field.storageKey);
+
+        if (savedValue !== null) {
+            if (field.type === 'checkbox') {
+                element.checked = savedValue === 'true';
+            } else {
+                element.value = savedValue;
+            }
+        }
+
+        const eventType = field.type === 'checkbox' ? 'change' : 'input';
+
+        element.addEventListener(eventType, () => {
+            const valueToSave = field.type === 'checkbox' ? element.checked : element.value;
+            localStorage.setItem(field.storageKey, valueToSave);
+        });
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    initFormPersistence();
+});
+
 document.getElementById('scanBtn').addEventListener('click', runScan);
 document.getElementById('searchBtn').addEventListener('click', runSearch);
 document.getElementById('searchInput').addEventListener('keypress', (e) => { if(e.key === 'Enter') runSearch(); });
