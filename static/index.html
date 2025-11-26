@@ -8,40 +8,27 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.33.1/cytoscape.min.js"></script>
 </head>
 <body>
-<div id="sidebar">
+
+<div id="left-sidebar" class="sidebar">
     <h2>Scanner Config</h2>
     <div class="form-group">
         <label>Root Directories (one per line)</label>
         <textarea id="rootsInput" rows="5" placeholder="/usr/bin&#10;/lib"></textarea>
     </div>
-    <div class="form-group">
-        <label>Whitelist Regex</label>
-        <input type="text" id="whitelistInput">
-    </div>
-    <div class="form-group">
-        <label>Blacklist Regex</label>
-        <input type="text" id="blacklistInput">
-    </div>
-    <button id="scanBtn">Scan & Visualize</button>
+    <button id="scanBtn">Run Full Scan</button>
 
     <hr style="border-color: #444;">
 
-    <h2>Graph Controls</h2>
+    <h2>Search Files</h2>
     <div class="form-group">
         <input type="text" id="searchInput" placeholder="Search filename..." style="margin-bottom: 5px;">
-        <button id="searchBtn" style="background-color: #444;">Find</button>
+        <button id="searchBtn" style="background-color: #444;">Search</button>
         <ul id="searchResults" style="display: none;"></ul>
     </div>
-    <div class="form-group">
-        <label style="display: inline-block;">
-            <input type="checkbox" id="toggleSymlinks"> Show Symlinks
-        </label>
-    </div>
-    <div class="form-group">
-        <button id="resetViewBtn" style="background-color: #444;">Reset View / Fit</button>
-    </div>
 
-    <div id="detailsPanel" style="display: none; border-top: 1px solid #444; padding-top: 10px; margin-top: 10px;">
+    <hr style="border-color: #444;">
+
+    <div id="detailsPanel" style="display: none;">
         <h3>Node Details</h3>
         <div class="detail-row"><strong>File:</strong> <span id="d_filename"></span></div>
         <div class="detail-row"><strong>Path:</strong> <span id="d_path"></span></div>
@@ -53,18 +40,45 @@
             <div id="d_symlink" class="code-block"></div>
         </div>
 
-        <h4>Dependencies (<span id="d_dep_count">0</span>)</h4>
-        <ul id="d_deps_list"></ul>
-
-        <h4>Used By (<span id="d_rev_count">0</span>)</h4>
-        <ul id="d_rev_list"></ul>
+        <div style="margin-top:10px">
+            <button id="addToTargetsBtn" style="background-color: #2da44e;">Add to Targets</button>
+        </div>
     </div>
 </div>
 
 <div id="cy">
     <div id="loadingOverlay"
          style="display: none; position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.8); color: white; padding: 15px; border-radius: 5px; z-index: 100;">
-        Processing Graph...
+        <span id="loadingText">Processing...</span>
+    </div>
+</div>
+
+<div id="right-sidebar" class="sidebar">
+    <h2>Active Targets</h2>
+    <div class="helper-text">Add files from search to build the graph.</div>
+
+    <div id="targetList"></div>
+
+    <div class="form-group" style="margin-top: 20px;">
+        <label>Upstream Depth (Needs)</label>
+        <input type="number" id="upstreamDepth" value="1" min="0" max="10">
+    </div>
+    <div class="form-group">
+        <label>Downstream Depth (Used By)</label>
+        <input type="number" id="downstreamDepth" value="1" min="0" max="10">
+    </div>
+
+    <button id="renderBtn" style="background-color: #2da44e; margin-top: 10px;">Render Graph</button>
+    <button id="clearTargetsBtn" style="background-color: #a42d2d; margin-top: 5px;">Clear Targets</button>
+    <button id="resetViewBtn" style="background-color: #444; margin-top: 5px;">Fit View</button>
+
+    <div class="form-group" style="margin-top: 15px;">
+        <label style="display: inline-block; margin-right: 10px;">
+            <input type="checkbox" id="toggleSymlinks"> Show Symlinks
+        </label>
+        <label style="display: inline-block;">
+            <input type="checkbox" id="toggleMissing" checked> Show Missing
+        </label>
     </div>
 </div>
 

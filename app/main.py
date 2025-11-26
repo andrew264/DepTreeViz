@@ -1,68 +1,63 @@
 import os
-import re
+from typing import List
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from .core.db import get_subgraph, search_files
 from .core.resolver import resolve_graph
 from .core.scanner import scan_directories
-from .schemas import ScanRequest, ScanResponse
+from .core.state import scan_state
+from .schemas import GraphRequest, GraphResponse, ScanRequest, ScanResponse, SearchResult
 
 app = FastAPI(title="Binary Dependency Visualizer")
 
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"], )
 
 
+def background_scan_task(roots: List[str]):
+    try:
+        scan_directories(roots)
+        resolve_graph()
+    except Exception as e:
+        print(f"Scan failed: {e}")
+        scan_state.finish()
+
+
 @app.post("/api/scan", response_model=ScanResponse)
-async def scan_endpoint(payload: ScanRequest):
+async def scan_endpoint(payload: ScanRequest, background_tasks: BackgroundTasks):
+    current = scan_state.get_status()
+    if current["status"] != "IDLE":
+        raise HTTPException(status_code=400, detail="A scan is already in progress.")
+
     for root in payload.roots:
         if not os.path.exists(root):
             raise HTTPException(status_code=400, detail=f"Directory not found: {root}")
 
-    scanned_files = scan_directories(payload.roots)
-    resolved_files = resolve_graph(scanned_files)
+    background_tasks.add_task(background_scan_task, payload.roots)
 
-    final_files = resolved_files
+    return ScanResponse(status="started", message="Scan started in background.")
 
-    if payload.whitelist or payload.blacklist:
-        w_regex = re.compile(payload.whitelist) if payload.whitelist else None
-        b_regex = re.compile(payload.blacklist) if payload.blacklist else None
 
-        file_map = {f.path: f for f in resolved_files}
+@app.get("/api/scan/status")
+async def scan_status_endpoint():
+    return scan_state.get_status()
 
-        keep_paths = set()
-        stack = []
 
-        for f in resolved_files:
-            match = True
-            if w_regex and not w_regex.search(f.filename):
-                match = False
-            if b_regex and b_regex.search(f.filename):
-                match = False
+@app.get("/api/search", response_model=List[SearchResult])
+async def search_endpoint(q: str = Query(..., min_length=2)):
+    results = search_files(q)
+    return [SearchResult(**r) for r in results]
 
-            if match:
-                stack.append(f.path)
 
-        processed = set()
-        while stack:
-            curr_path = stack.pop()
-            if curr_path in processed:
-                continue
-            processed.add(curr_path)
-            keep_paths.add(curr_path)
+@app.post("/api/graph", response_model=GraphResponse)
+async def graph_endpoint(payload: GraphRequest):
+    if not payload.targets:
+        return GraphResponse(files=[])
 
-            if curr_path in file_map:
-                curr_file = file_map[curr_path]
-                for dep in curr_file.resolved_dependencies:
-                    if dep.resolved_path and dep.resolved_path not in processed:
-                        stack.append(dep.resolved_path)
-
-        final_files = [f for f in resolved_files if f.path in keep_paths]
-
-    resolved_count = sum(1 for f in final_files if f.resolved_dependencies)
-
-    return ScanResponse(files=final_files, total_scanned=len(final_files), resolved_count=resolved_count)
+    files = get_subgraph(payload.targets, payload.upstream_depth, payload.downstream_depth)
+    return GraphResponse(files=files)
 
 
 if not os.path.exists("static"):

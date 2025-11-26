@@ -1,8 +1,10 @@
 import functools
 import os
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
-from .models import DependencyLink, FileBitness, ResolutionStatus, ScannedFile
+from .db import (find_candidate_paths, get_all_elf_files_with_unresolved_deps, update_dependency_resolution_batch)
+from .models import ResolutionStatus
+from .state import scan_state
 
 
 @functools.lru_cache(maxsize=10000)
@@ -30,34 +32,53 @@ def get_directory_distance(path_a: str, path_b: str) -> int:
     return dist_a + dist_b
 
 
-def resolve_graph(files: List[ScannedFile]) -> List[ScannedFile]:
-    file_index: Dict[str, List[ScannedFile]] = {}
+def resolve_graph():
+    scan_state.start_resolution()
 
-    for f in files:
-        if f.filename not in file_index:
-            file_index[f.filename] = []
-        file_index[f.filename].append(f)
+    files_to_resolve = get_all_elf_files_with_unresolved_deps()
+    scan_state.set_total(len(files_to_resolve))
 
-    for f in files:
-        if not f.is_elf:
-            continue
+    candidate_cache: Dict[Tuple[str, int], List[str]] = {}
 
-        for dep_name in f.raw_dependencies:
-            link = DependencyLink(name=dep_name, status=ResolutionStatus.UNRESOLVED)
-            candidates = file_index.get(dep_name, [])
-            valid_candidates = [c for c in candidates if c.bitness == f.bitness or c.bitness == FileBitness.UNKNOWN]
+    batch_updates = []
+    BATCH_SIZE = 2000
 
-            if not valid_candidates:
-                f.resolved_dependencies.append(link)
+    count = 0
+
+    for source_path, bitness, deps in files_to_resolve:
+        for dep_name in deps:
+            cache_key = (dep_name, bitness)
+
+            if cache_key in candidate_cache:
+                candidates = candidate_cache[cache_key]
+            else:
+                candidates = find_candidate_paths(dep_name, bitness)
+                candidate_cache[cache_key] = candidates
+
+            if not candidates:
                 continue
 
-            valid_candidates.sort(key=lambda c: get_directory_distance(f.path, c.path))
+            if len(candidates) == 1:
+                winner = candidates[0]
+            else:
+                sorted_candidates = sorted(candidates, key=lambda c: get_directory_distance(source_path, c))
+                winner = sorted_candidates[0]
 
-            winner = valid_candidates[0]
-            link.status = ResolutionStatus.RESOLVED
-            link.resolved_path = winner.path
+            if winner:
+                batch_updates.append((winner, ResolutionStatus.RESOLVED.value, source_path, dep_name))
 
-            f.resolved_dependencies.append(link)
+        if len(batch_updates) >= BATCH_SIZE:
+            update_dependency_resolution_batch(batch_updates)
+            batch_updates = []
+
+        count += 1
+        if count % 50 == 0:
+            scan_state.increment_progress(50)
+
+    if batch_updates:
+        update_dependency_resolution_batch(batch_updates)
+
+    scan_state.increment_progress(count % 50)
 
     get_directory_distance.cache_clear()
-    return files
+    scan_state.finish()

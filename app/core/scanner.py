@@ -2,8 +2,10 @@ import concurrent.futures
 import os
 from typing import List, Tuple
 
+from .db import init_db, insert_files_batch
 from .models import ScannedFile
 from .parser import parse_elf_header
+from .state import scan_state
 
 
 def _process_file(args: Tuple[str, str]) -> ScannedFile:
@@ -20,7 +22,10 @@ def _process_file(args: Tuple[str, str]) -> ScannedFile:
     return parse_elf_header(full_path, info)
 
 
-def scan_directories(directories: List[str]) -> List[ScannedFile]:
+def scan_directories(directories: List[str]):
+    init_db()
+    scan_state.start_scan()
+
     tasks = []
     for directory in directories:
         if not os.path.isdir(directory):
@@ -31,10 +36,21 @@ def scan_directories(directories: List[str]) -> List[ScannedFile]:
                 full_path = os.path.join(root, filename)
                 tasks.append((full_path, filename))
 
-    results = []
+    scan_state.set_total(len(tasks))
+
+    batch_size = 250
+    batch = []
+
     with concurrent.futures.ProcessPoolExecutor() as executor:
         for scanned_file in executor.map(_process_file, tasks):
             if scanned_file.is_symlink or scanned_file.is_elf:
-                results.append(scanned_file)
+                batch.append(scanned_file)
 
-    return results
+            if len(batch) >= batch_size:
+                insert_files_batch(batch)
+                batch = []
+
+            scan_state.increment_progress()
+
+    if batch:
+        insert_files_batch(batch)

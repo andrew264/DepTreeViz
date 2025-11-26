@@ -8,24 +8,43 @@ body {
     color: #e0e0e0;
 }
 
-#sidebar {
-    width: 350px;
+.sidebar {
+    width: 300px;
     background-color: #252526;
     border-right: 1px solid #333;
+    border-left: 1px solid #333;
     padding: 20px;
     display: flex;
     flex-direction: column;
     overflow-y: auto;
+    flex-shrink: 0;
+}
+
+#left-sidebar {
+    border-left: none;
+}
+
+#right-sidebar {
+    border-right: none;
 }
 
 #cy {
     flex: 1;
     background-color: #1e1e1e;
+    position: relative;
 }
 
 h2, h3, h4 {
     margin-top: 0;
     color: #fff;
+    font-size: 1.1em;
+    margin-bottom: 15px;
+}
+
+.helper-text {
+    font-size: 0.8em;
+    color: #888;
+    margin-bottom: 10px;
 }
 
 .form-group {
@@ -51,16 +70,23 @@ textarea, input {
 
 button {
     width: 100%;
-    padding: 10px;
+    padding: 8px;
     background-color: #0e639c;
     color: white;
     border: none;
     cursor: pointer;
     font-weight: bold;
+    font-size: 0.9em;
+    border-radius: 2px;
 }
 
 button:hover {
-    background-color: #1177bb;
+    filter: brightness(1.1);
+}
+
+button:disabled {
+    background-color: #555;
+    cursor: not-allowed;
 }
 
 .detail-row {
@@ -83,25 +109,74 @@ ul {
     max-height: 200px;
     overflow-y: auto;
     background: #333;
+    margin-top: 0;
 }
 
 li {
-    padding: 4px 8px;
+    padding: 6px 8px;
     border-bottom: 1px solid #444;
     font-size: 0.85em;
     cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
 }
 
 li:hover {
     background-color: #444;
 }
 
-li.unresolved {
-    color: #ff6b6b;
+/* Target List Items */
+.target-item {
+    background-color: #2d2d2d;
+    margin-bottom: 5px;
+    padding: 8px;
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    border: 1px solid #333;
 }
 
-li.resolved {
-    color: #69db7c;
+.target-item.disabled {
+    opacity: 0.5;
+}
+
+.target-item input[type="checkbox"] {
+    width: auto;
+    margin-right: 10px;
+}
+
+.target-info {
+    flex: 1;
+    overflow: hidden;
+}
+
+.target-name {
+    font-weight: bold;
+    font-size: 0.9em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.target-path {
+    font-size: 0.75em;
+    color: #888;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.remove-target {
+    color: #ff6b6b;
+    cursor: pointer;
+    padding: 0 5px;
+    font-weight: bold;
+    margin-left: 5px;
+}
+
+.remove-target:hover {
+    color: #ff4444;
 }
 
 #searchResults {

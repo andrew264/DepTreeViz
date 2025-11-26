@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List
 
 from pydantic import BaseModel
 
@@ -7,11 +7,23 @@ from .core.models import ScannedFile
 
 class ScanRequest(BaseModel):
     roots: List[str]
-    whitelist: Optional[str] = None
-    blacklist: Optional[str] = None
 
 
 class ScanResponse(BaseModel):
+    status: str
+    message: str
+
+
+class SearchResult(BaseModel):
+    path: str
+    filename: str
+
+
+class GraphRequest(BaseModel):
+    targets: List[str]
+    upstream_depth: int = 1
+    downstream_depth: int = 1
+
+
+class GraphResponse(BaseModel):
     files: List[ScannedFile]
-    total_scanned: int
-    resolved_count: int

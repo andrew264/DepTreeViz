@@ -1,99 +1,246 @@
 let cy = null;
-let rawData = {};
-let allFiles = [];
-
-const FORM_CONFIG = [
-    { id: 'rootsInput', storageKey: 'viz_roots', type: 'text' },
-    { id: 'whitelistInput', storageKey: 'viz_whitelist', type: 'text' },
-    { id: 'blacklistInput', storageKey: 'viz_blacklist', type: 'text' },
-    { id: 'toggleSymlinks', storageKey: 'viz_symlinks', type: 'checkbox' }
-];
-
-function initFormPersistence() {
-    FORM_CONFIG.forEach(field => {
-        const element = document.getElementById(field.id);
-        if (!element) return;
-
-        const savedValue = localStorage.getItem(field.storageKey);
-
-        if (savedValue !== null) {
-            if (field.type === 'checkbox') {
-                element.checked = savedValue === 'true';
-            } else {
-                element.value = savedValue;
-            }
-        }
-
-        const eventType = field.type === 'checkbox' ? 'change' : 'input';
-
-        element.addEventListener(eventType, () => {
-            const valueToSave = field.type === 'checkbox' ? element.checked : element.value;
-            localStorage.setItem(field.storageKey, valueToSave);
-        });
-    });
-}
+let activeTargets = new Map();
+let currentGraphData = [];
+let loadedDetails = {};
+let scanPollInterval = null;
 
 document.addEventListener('DOMContentLoaded', () => {
-    initFormPersistence();
+    initPersistence();
+    renderTargetList();
 });
 
 document.getElementById('scanBtn').addEventListener('click', runScan);
 document.getElementById('searchBtn').addEventListener('click', runSearch);
 document.getElementById('searchInput').addEventListener('keypress', (e) => { if(e.key === 'Enter') runSearch(); });
+document.getElementById('addToTargetsBtn').addEventListener('click', addCurrentDetailToTargets);
+document.getElementById('renderBtn').addEventListener('click', fetchAndRenderGraph);
+document.getElementById('clearTargetsBtn').addEventListener('click', clearTargets);
 document.getElementById('resetViewBtn').addEventListener('click', () => { if(cy) cy.fit(); });
-document.getElementById('toggleSymlinks').addEventListener('change', () => { renderGraph(allFiles); });
+document.getElementById('toggleSymlinks').addEventListener('change', () => { if(cy) renderGraph(currentGraphData); });
+document.getElementById('toggleMissing').addEventListener('change', () => { if(cy) renderGraph(currentGraphData); });
+
+function initPersistence() {
+    const savedRoots = localStorage.getItem('viz_roots');
+    if (savedRoots) document.getElementById('rootsInput').value = savedRoots;
+}
 
 async function runScan() {
     const roots = document.getElementById('rootsInput').value.split('\n').filter(l => l.trim() !== '');
-    const whitelist = document.getElementById('whitelistInput').value;
-    const blacklist = document.getElementById('blacklistInput').value;
     const btn = document.getElementById('scanBtn');
     const overlay = document.getElementById('loadingOverlay');
+    const overlayText = document.getElementById('loadingText');
 
     if (roots.length === 0) {
         alert("Please enter at least one root directory");
         return;
     }
 
+    localStorage.setItem('viz_roots', document.getElementById('rootsInput').value);
+
     btn.disabled = true;
     overlay.style.display = 'block';
+    overlayText.textContent = 'Initiating scan...';
 
     try {
         const response = await fetch('/api/scan', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                roots: roots,
-                whitelist: whitelist || null,
-                blacklist: blacklist || null
-            })
+            body: JSON.stringify({ roots: roots })
         });
 
-        if (!response.ok) throw new Error('Scan failed');
+        if (!response.ok) {
+            const err = await response.json();
+            throw new Error(err.detail || 'Scan failed to start');
+        }
 
-        const data = await response.json();
-        allFiles = data.files;
-        rawData = processDataForLookup(data.files);
-        renderGraph(allFiles);
+        startPolling();
+
     } catch (e) {
         alert(e.message);
-    } finally {
         btn.disabled = false;
         overlay.style.display = 'none';
     }
 }
 
-function processDataForLookup(files) {
-    const lookup = {};
-    files.forEach(f => {
-        lookup[f.path] = f;
+function startPolling() {
+    if (scanPollInterval) clearInterval(scanPollInterval);
+
+    scanPollInterval = setInterval(async () => {
+        try {
+            const response = await fetch('/api/scan/status');
+            const status = await response.json();
+
+            const overlayText = document.getElementById('loadingText');
+
+            if (status.status === 'IDLE') {
+                clearInterval(scanPollInterval);
+                document.getElementById('loadingOverlay').style.display = 'none';
+                document.getElementById('scanBtn').disabled = false;
+                alert("Scan Complete!");
+            } else {
+                let msg = status.message;
+                if (status.total > 0) {
+                    const pct = Math.round((status.processed / status.total) * 100);
+                    msg += ` (${pct}%)`;
+                }
+                overlayText.textContent = msg;
+            }
+        } catch (e) {
+            console.error("Polling error", e);
+        }
+    }, 1000);
+}
+
+async function runSearch() {
+    const query = document.getElementById('searchInput').value;
+    const resultList = document.getElementById('searchResults');
+    resultList.innerHTML = '';
+    resultList.style.display = 'none';
+
+    if (query.length < 2) return;
+
+    try {
+        const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+        if (!response.ok) return;
+
+        const results = await response.json();
+
+        if (results.length > 0) {
+            resultList.style.display = 'block';
+            results.forEach(item => {
+                const li = document.createElement('li');
+                li.textContent = item.filename;
+                li.title = item.path;
+                li.onclick = () => {
+                    showPreviewDetails(item);
+                };
+                resultList.appendChild(li);
+            });
+        }
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+function showPreviewDetails(item) {
+    document.getElementById('detailsPanel').style.display = 'block';
+    document.getElementById('d_filename').textContent = item.filename;
+    document.getElementById('d_path').textContent = item.path;
+    document.getElementById('d_type').textContent = "";
+    document.getElementById('d_bitness').textContent = "";
+    document.getElementById('symlinkSection').style.display = 'none';
+
+    document.getElementById('addToTargetsBtn').dataset.path = item.path;
+    document.getElementById('addToTargetsBtn').dataset.filename = item.filename;
+}
+
+function addCurrentDetailToTargets() {
+    const btn = document.getElementById('addToTargetsBtn');
+    const path = btn.dataset.path;
+    const filename = btn.dataset.filename;
+
+    if (!path) return;
+
+    if (!activeTargets.has(path)) {
+        activeTargets.set(path, { filename: filename, enabled: true });
+        renderTargetList();
+    }
+}
+
+function renderTargetList() {
+    const list = document.getElementById('targetList');
+    list.innerHTML = '';
+
+    activeTargets.forEach((val, key) => {
+        const div = document.createElement('div');
+        div.className = 'target-item' + (val.enabled ? '' : ' disabled');
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = val.enabled;
+        cb.onchange = () => {
+            val.enabled = cb.checked;
+            renderTargetList();
+        };
+
+        const info = document.createElement('div');
+        info.className = 'target-info';
+        info.innerHTML = `<div class="target-name" title="${val.filename}">${val.filename}</div><div class="target-path" title="${key}">${key}</div>`;
+
+        const remove = document.createElement('span');
+        remove.className = 'remove-target';
+        remove.textContent = '×';
+        remove.onclick = () => {
+            activeTargets.delete(key);
+            renderTargetList();
+        };
+
+        div.appendChild(cb);
+        div.appendChild(info);
+        div.appendChild(remove);
+        list.appendChild(div);
     });
-    return lookup;
+}
+
+function clearTargets() {
+    activeTargets.clear();
+    renderTargetList();
+}
+
+async function fetchAndRenderGraph() {
+    const targets = [];
+    activeTargets.forEach((val, key) => {
+        if (val.enabled) targets.push(key);
+    });
+
+    if (targets.length === 0) {
+        alert("No enabled targets selected.");
+        return;
+    }
+
+    const overlay = document.getElementById('loadingOverlay');
+    const overlayText = document.getElementById('loadingText');
+
+    overlay.style.display = 'block';
+    overlayText.textContent = 'Fetching Subgraph...';
+
+    const upstream = parseInt(document.getElementById('upstreamDepth').value) || 1;
+    const downstream = parseInt(document.getElementById('downstreamDepth').value) || 1;
+
+    try {
+        const response = await fetch('/api/graph', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                targets: targets,
+                upstream_depth: upstream,
+                downstream_depth: downstream
+            })
+        });
+
+        if (!response.ok) throw new Error("Graph fetch failed");
+
+        const data = await response.json();
+        currentGraphData = data.files;
+
+        loadedDetails = {};
+        currentGraphData.forEach(f => loadedDetails[f.path] = f);
+
+        renderGraph(currentGraphData);
+
+    } catch (e) {
+        alert(e.message);
+    } finally {
+        overlay.style.display = 'none';
+    }
 }
 
 function renderGraph(files) {
     const showSymlinks = document.getElementById('toggleSymlinks').checked;
+    const showMissing = document.getElementById('toggleMissing').checked;
     const elements = [];
+    const existingIds = new Set();
+    const loadedPaths = new Set(files.map(f => f.path));
 
     files.forEach(f => {
         if (f.is_symlink && !showSymlinks) return;
@@ -102,6 +249,10 @@ function renderGraph(files) {
         if (f.bitness === 32) color = '#ff6b6b';
         if (f.bitness === 64) color = '#4dabf7';
         if (f.is_symlink) color = '#fcc419';
+
+        if (activeTargets.has(f.path)) {
+            color = '#69db7c';
+        }
 
         elements.push({
             data: {
@@ -112,6 +263,7 @@ function renderGraph(files) {
                 bitness: f.bitness
             }
         });
+        existingIds.add(f.path);
     });
 
     files.forEach(f => {
@@ -121,8 +273,12 @@ function renderGraph(files) {
             f.resolved_dependencies.forEach(dep => {
                 if (dep.status === 'RESOLVED' && dep.resolved_path) {
 
-                    const targetIsSymlink = rawData[dep.resolved_path]?.is_symlink;
-                    if (targetIsSymlink && !showSymlinks) return;
+                    if (!loadedPaths.has(dep.resolved_path)) {
+                        return;
+                    }
+
+                    const targetFile = loadedDetails[dep.resolved_path];
+                    if (targetFile && targetFile.is_symlink && !showSymlinks) return;
 
                     elements.push({
                         data: {
@@ -131,9 +287,9 @@ function renderGraph(files) {
                             color: '#555'
                         }
                     });
-                } else {
+                } else if (showMissing) {
                     const missingId = 'missing_' + dep.name;
-                    if (!elements.find(e => e.data.id === missingId)) {
+                    if (!existingIds.has(missingId)) {
                          elements.push({
                             data: {
                                 id: missingId,
@@ -142,6 +298,7 @@ function renderGraph(files) {
                                 type: 'missing'
                             }
                          });
+                         existingIds.add(missingId);
                     }
                     elements.push({
                         data: {
@@ -168,37 +325,11 @@ function renderGraph(files) {
                     'label': 'data(label)',
                     'color': '#fff',
                     'font-size': '10px',
+                    'min-zoomed-font-size': 8,
                     'text-valign': 'center',
                     'text-halign': 'center',
                     'width': 30,
-                    'height': 30,
-                    'border-width': 0,
-                    'border-color': '#fff'
-                }
-            },
-            {
-                selector: ':selected',
-                style: {
-                    'border-width': 4,
-                    'border-color': '#fff',
-                    'width': 40,
-                    'height': 40,
-                    'font-size': '14px',
-                    'z-index': 999
-                }
-            },
-            {
-                selector: '.dimmed',
-                style: {
-                    'opacity': 0.1,
-                    'label': ''
-                }
-            },
-            {
-                selector: '.highlighted',
-                style: {
-                    'opacity': 1,
-                    'z-index': 999
+                    'height': 30
                 }
             },
             {
@@ -222,155 +353,45 @@ function renderGraph(files) {
                 }
             },
             {
-                selector: 'edge.highlighted',
+                selector: ':selected',
                 style: {
-                    'opacity': 1,
-                    'width': 3,
-                    'line-color': '#fff',
-                    'target-arrow-color': '#fff'
+                    'border-width': 2,
+                    'border-color': '#fff',
+                    'width': 40,
+                    'height': 40
                 }
             }
         ],
         layout: {
-            name: 'concentric',
-            minNodeSpacing: 30,
-            avoidOverlap: true,
+            name: 'cose',
             animate: false
         }
     });
 
     cy.on('tap', 'node', function(evt){
         const node = evt.target;
-        highlightNeighborhood(node);
         if (node.data('type') !== 'missing') {
-            showDetails(node.id());
-        }
-    });
-
-    cy.on('tap', function(evt){
-        if(evt.target === cy){
-            clearHighlight();
-            document.getElementById('detailsPanel').style.display = 'none';
+            const f = loadedDetails[node.id()];
+            if (f) updateDetailsPanel(f);
         }
     });
 }
 
-function highlightNeighborhood(node) {
-    cy.elements().removeClass('dimmed highlighted');
-
-    const neighborhood = node.neighborhood().add(node);
-
-    cy.elements().addClass('dimmed');
-    neighborhood.removeClass('dimmed').addClass('highlighted');
-}
-
-function clearHighlight() {
-    cy.elements().removeClass('dimmed highlighted');
-}
-
-function runSearch() {
-    const query = document.getElementById('searchInput').value.toLowerCase();
-    const resultList = document.getElementById('searchResults');
-    resultList.innerHTML = '';
-    resultList.style.display = 'none';
-
-    if (!query) return;
-
-    const targets = cy.nodes().filter(n => n.data('label') && n.data('label').toLowerCase().includes(query));
-
-    if (targets.length > 0) {
-        resultList.style.display = 'block';
-        targets.forEach(node => {
-            const li = document.createElement('li');
-            li.textContent = node.data('label');
-            li.title = node.id();
-            li.onclick = () => {
-                cy.animate({
-                    fit: { eles: node, padding: 50 },
-                    duration: 500
-                });
-                node.select();
-                highlightNeighborhood(node);
-                showDetails(node.id());
-            };
-            resultList.appendChild(li);
-        });
-    } else {
-        resultList.style.display = 'block';
-        const li = document.createElement('li');
-        li.textContent = "No results found";
-        li.style.color = "#aaa";
-        li.style.cursor = "default";
-        resultList.appendChild(li);
-    }
-}
-
-function showDetails(path) {
-    const file = rawData[path];
-    if (!file) return;
-
-    const panel = document.getElementById('detailsPanel');
-    panel.style.display = 'block';
-
+function updateDetailsPanel(file) {
+    document.getElementById('detailsPanel').style.display = 'block';
     document.getElementById('d_filename').textContent = file.filename;
     document.getElementById('d_path').textContent = file.path;
     document.getElementById('d_type').textContent = file.is_symlink ? "Symlink" : (file.elf_type || "N/A");
     document.getElementById('d_bitness').textContent = file.bitness || "N/A";
 
     const symSection = document.getElementById('symlinkSection');
-    const symVal = document.getElementById('d_symlink');
-
     if (file.is_symlink && file.symlink_target) {
         symSection.style.display = 'block';
-        symVal.textContent = file.symlink_target;
+        document.getElementById('d_symlink').textContent = file.symlink_target;
     } else {
         symSection.style.display = 'none';
     }
 
-    const depList = document.getElementById('d_deps_list');
-    depList.innerHTML = '';
-    const deps = file.resolved_dependencies || [];
-    document.getElementById('d_dep_count').textContent = deps.length;
-
-    deps.forEach(d => {
-        const li = document.createElement('li');
-        li.textContent = d.name;
-        if (d.status === 'RESOLVED') {
-            li.classList.add('resolved');
-            li.title = d.resolved_path;
-
-            li.onclick = () => {
-                const targetNode = cy.$id(d.resolved_path);
-                if (targetNode.length > 0) {
-                    targetNode.select();
-                    highlightNeighborhood(targetNode);
-                    showDetails(d.resolved_path);
-                } else {
-                    alert("Node is hidden (enable Symlinks?) or missing.");
-                }
-            };
-        } else {
-            li.classList.add('unresolved');
-            li.textContent += ' (Missing)';
-        }
-        depList.appendChild(li);
-    });
-
-    const revList = document.getElementById('d_rev_list');
-    revList.innerHTML = '';
-
-    const incomeEdges = cy.$id(path).incomers('edge');
-    document.getElementById('d_rev_count').textContent = incomeEdges.length;
-
-    incomeEdges.forEach(edge => {
-        const sourceNode = edge.source();
-        const li = document.createElement('li');
-        li.textContent = sourceNode.data('label');
-        li.onclick = () => {
-            sourceNode.select();
-            highlightNeighborhood(sourceNode);
-            showDetails(sourceNode.id());
-        };
-        revList.appendChild(li);
-    });
+    document.getElementById('addToTargetsBtn').dataset.path = file.path;
+    document.getElementById('addToTargetsBtn').dataset.filename = file.filename;
 }
