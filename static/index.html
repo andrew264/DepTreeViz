@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binary Dependency Visualizer</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.26.0/cytoscape.min.js"></script>
+</head>
+<body>
+<div id="sidebar">
+    <h2>Scanner Config</h2>
+    <div class="form-group">
+        <label>Root Directories (one per line)</label>
+        <textarea id="rootsInput" rows="5" placeholder="/usr/bin&#10;/lib"></textarea>
+    </div>
+    <div class="form-group">
+        <label>Whitelist Regex</label>
+        <input type="text" id="whitelistInput">
+    </div>
+    <div class="form-group">
+        <label>Blacklist Regex</label>
+        <input type="text" id="blacklistInput">
+    </div>
+    <button id="scanBtn">Scan & Visualize</button>
+
+    <hr style="border-color: #444;">
+
+    <h2>Graph Controls</h2>
+    <div class="form-group">
+        <input type="text" id="searchInput" placeholder="Search filename..." style="margin-bottom: 5px;">
+        <button id="searchBtn" style="background-color: #444;">Find</button>
+    </div>
+    <div class="form-group">
+        <label style="display: inline-block;">
+            <input type="checkbox" id="toggleSymlinks"> Show Symlinks
+        </label>
+    </div>
+    <div class="form-group">
+        <button id="resetViewBtn" style="background-color: #444;">Reset View / Fit</button>
+    </div>
+
+    <div id="detailsPanel" style="display: none; border-top: 1px solid #444; padding-top: 10px; margin-top: 10px;">
+        <h3>Node Details</h3>
+        <div class="detail-row"><strong>File:</strong> <span id="d_filename"></span></div>
+        <div class="detail-row"><strong>Path:</strong> <span id="d_path"></span></div>
+        <div class="detail-row"><strong>Type:</strong> <span id="d_type"></span></div>
+        <div class="detail-row"><strong>Bitness:</strong> <span id="d_bitness"></span></div>
+
+        <div id="symlinkSection" style="display: none;">
+            <h4>Symlink Target</h4>
+            <div id="d_symlink" class="code-block"></div>
+        </div>
+
+        <h4>Dependencies (<span id="d_dep_count">0</span>)</h4>
+        <ul id="d_deps_list"></ul>
+
+        <h4>Used By (<span id="d_rev_count">0</span>)</h4>
+        <ul id="d_rev_list"></ul>
+    </div>
+</div>
+
+<div id="cy">
+    <div id="loadingOverlay"
+         style="display: none; position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.8); color: white; padding: 15px; border-radius: 5px; z-index: 100;">
+        Processing Graph...
+    </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
