@@ -270,20 +270,38 @@ function clearHighlight() {
 
 function runSearch() {
     const query = document.getElementById('searchInput').value.toLowerCase();
+    const resultList = document.getElementById('searchResults');
+    resultList.innerHTML = '';
+    resultList.style.display = 'none';
+
     if (!query) return;
 
-    const target = cy.nodes().filter(n => n.data('label') && n.data('label').toLowerCase().includes(query)).first();
+    const targets = cy.nodes().filter(n => n.data('label') && n.data('label').toLowerCase().includes(query));
 
-    if (target.length > 0) {
-        cy.animate({
-            fit: { eles: target, padding: 50 },
-            duration: 500
+    if (targets.length > 0) {
+        resultList.style.display = 'block';
+        targets.forEach(node => {
+            const li = document.createElement('li');
+            li.textContent = node.data('label');
+            li.title = node.id();
+            li.onclick = () => {
+                cy.animate({
+                    fit: { eles: node, padding: 50 },
+                    duration: 500
+                });
+                node.select();
+                highlightNeighborhood(node);
+                showDetails(node.id());
+            };
+            resultList.appendChild(li);
         });
-        target.select();
-        highlightNeighborhood(target);
-        showDetails(target.id());
     } else {
-        alert('Node not found in current view');
+        resultList.style.display = 'block';
+        const li = document.createElement('li');
+        li.textContent = "No results found";
+        li.style.color = "#aaa";
+        li.style.cursor = "default";
+        resultList.appendChild(li);
     }
 }
 

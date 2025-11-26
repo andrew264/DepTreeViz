@@ -103,3 +103,8 @@ li.unresolved {
 li.resolved {
     color: #69db7c;
 }
+
+#searchResults {
+    margin-top: 5px;
+    border: 1px solid #444;
+}
