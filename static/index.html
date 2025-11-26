@@ -2,83 +2,130 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <title>Binary Dependency Visualizer</title>
-    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com" rel="preconnect">
+    <link crossorigin href="https://fonts.gstatic.com" rel="preconnect">
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=M+PLUS+Rounded+1c&display=swap"
+          rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.33.1/cytoscape.min.js"></script>
+    <link href="style.css" rel="stylesheet">
 </head>
 <body>
 
-<div id="left-sidebar" class="sidebar">
-    <h2>Scanner Config</h2>
-    <div class="form-group">
-        <label>Root Directories (one per line)</label>
-        <textarea id="rootsInput" rows="5" placeholder="/usr/bin&#10;/lib"></textarea>
-    </div>
-    <button id="scanBtn">Run Full Scan</button>
+<div class="sidebar-container">
+    <div class="sidebar left" id="left-sidebar">
+        <details>
+            <summary>Scanner Config</summary>
+            <div class="details-content">
+                <div class="form-group">
+                    <label>Root Directories</label>
+                    <textarea id="rootsInput" placeholder="/usr/bin&#10;/lib" rows="5"></textarea>
+                </div>
+                <button id="scanBtn">Run Full Scan</button>
+            </div>
+        </details>
 
-    <hr style="border-color: #444;">
+        <hr>
 
-    <h2>Search Files</h2>
-    <div class="form-group">
-        <input type="text" id="searchInput" placeholder="Search filename..." style="margin-bottom: 5px;">
-        <button id="searchBtn" style="background-color: #444;">Search</button>
-        <ul id="searchResults" style="display: none;"></ul>
-    </div>
-
-    <hr style="border-color: #444;">
-
-    <div id="detailsPanel" style="display: none;">
-        <h3>Node Details</h3>
-        <div class="detail-row"><strong>File:</strong> <span id="d_filename"></span></div>
-        <div class="detail-row"><strong>Path:</strong> <span id="d_path"></span></div>
-        <div class="detail-row"><strong>Type:</strong> <span id="d_type"></span></div>
-        <div class="detail-row"><strong>Bitness:</strong> <span id="d_bitness"></span></div>
-
-        <div id="symlinkSection" style="display: none;">
-            <h4>Symlink Target</h4>
-            <div id="d_symlink" class="code-block"></div>
+        <h2>Search Files</h2>
+        <div class="form-group search-container">
+            <div class="input-with-button">
+                <input id="searchInput" placeholder="Search binaries..." type="text">
+                <button class="secondary" id="searchBtn">Go</button>
+            </div>
+            <ul id="searchResults" style="display: none;"></ul>
         </div>
 
-        <div style="margin-top:10px">
-            <button id="addToTargetsBtn" style="background-color: #2da44e;">Add to Targets</button>
+        <hr>
+
+        <div id="detailsPanel" style="display: none;">
+            <h3>Node Details</h3>
+            <div class="detail-row"><strong>File:</strong> <span id="d_filename"></span></div>
+            <div class="detail-row"><strong>Path:</strong> <span id="d_path"></span></div>
+            <div class="detail-row"><strong>Type:</strong> <span id="d_type"></span></div>
+            <div class="detail-row"><strong>Bitness:</strong> <span id="d_bitness"></span></div>
+
+            <div id="symlinkSection" style="display: none;">
+                <h4>Symlink Target</h4>
+                <div class="code-block" id="d_symlink"></div>
+            </div>
+
+            <hr>
+
+            <details>
+                <summary>Needed (<span id="count_needed">0</span>)</summary>
+                <ul class="detail-list" id="list_needed"></ul>
+            </details>
+
+            <details>
+                <summary>Needed By (<span id="count_needed_by">0</span>)</summary>
+                <ul class="detail-list" id="list_needed_by"></ul>
+            </details>
+
+            <details>
+                <summary>Symlinked By (<span id="count_symlinks_to">0</span>)</summary>
+                <ul class="detail-list" id="list_symlinks_to"></ul>
+            </details>
         </div>
     </div>
+    <div class="toggle-btn left-toggle" id="left-toggle">&laquo;</div>
 </div>
 
-<div id="cy">
-    <div id="loadingOverlay"
-         style="display: none; position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.8); color: white; padding: 15px; border-radius: 5px; z-index: 100;">
+<div class="graph-wrapper">
+    <div id="loadingOverlay">
+        <div class="spinner"></div>
         <span id="loadingText">Processing...</span>
     </div>
+    <div id="cy"></div>
 </div>
 
-<div id="right-sidebar" class="sidebar">
-    <h2>Active Targets</h2>
-    <div class="helper-text">Add files from search to build the graph.</div>
+<div id="contextMenu">
+    <div class="ctx-item" id="ctxAddToTargets">Add to Targets</div>
+</div>
 
-    <div id="targetList"></div>
+<div class="sidebar-container">
+    <div class="toggle-btn right-toggle" id="right-toggle">&raquo;</div>
+    <div class="sidebar right" id="right-sidebar">
+        <div class="sidebar-header">
+            <h2>Active Targets</h2>
+            <button class="icon-btn danger" id="clearTargetsBtn" title="Clear All">Clear</button>
+        </div>
 
-    <div class="form-group" style="margin-top: 20px;">
-        <label>Upstream Depth (Needs)</label>
-        <input type="number" id="upstreamDepth" value="1" min="0" max="10">
-    </div>
-    <div class="form-group">
-        <label>Downstream Depth (Used By)</label>
-        <input type="number" id="downstreamDepth" value="1" min="0" max="10">
-    </div>
+        <div id="targetList">
+            <div class="empty-state">No targets selected</div>
+        </div>
 
-    <button id="renderBtn" style="background-color: #2da44e; margin-top: 10px;">Render Graph</button>
-    <button id="clearTargetsBtn" style="background-color: #a42d2d; margin-top: 5px;">Clear Targets</button>
-    <button id="resetViewBtn" style="background-color: #444; margin-top: 5px;">Fit View</button>
+        <hr>
 
-    <div class="form-group" style="margin-top: 15px;">
-        <label style="display: inline-block; margin-right: 10px;">
-            <input type="checkbox" id="toggleSymlinks"> Show Symlinks
-        </label>
-        <label style="display: inline-block;">
-            <input type="checkbox" id="toggleMissing" checked> Show Missing
-        </label>
+        <details>
+            <summary>Graph Settings</summary>
+            <div class="details-content">
+                <div class="form-group">
+                    <label>Upstream Depth</label>
+                    <input id="upstreamDepth" max="10" min="0" type="number" value="1">
+                </div>
+                <div class="form-group">
+                    <label>Downstream Depth</label>
+                    <input id="downstreamDepth" max="10" min="0" type="number" value="1">
+                </div>
+
+                <button class="secondary" id="resetViewBtn">Fit View</button>
+
+                <div class="form-group" style="margin-top: 15px;">
+                    <div class="checkbox-group">
+                        <label class="checkbox-label">
+                            <input id="toggleSymlinks" type="checkbox">
+                            <span>Show Symlinks</span>
+                        </label>
+                        <label class="checkbox-label">
+                            <input checked id="toggleMissing" type="checkbox">
+                            <span>Show Missing</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </details>
     </div>
 </div>
 

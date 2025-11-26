@@ -49,6 +49,7 @@ def init_db():
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_filename ON files(filename)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_dep_source ON dependencies(source_path)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_dep_resolved ON dependencies(resolved_path)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_symlink_target ON files(symlink_target)")
 
     conn.commit()
     conn.close()
@@ -222,3 +223,34 @@ def get_subgraph(targets: List[str], upstream_depth: int, downstream_depth: int)
             results.append(f_obj)
 
     return results
+
+
+def get_reverse_dependencies(path: str) -> List[Dict]:
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT DISTINCT f.path, f.filename
+        FROM dependencies d
+        JOIN files f ON f.path = d.source_path
+        WHERE d.resolved_path = ?
+    """, (path,))
+
+    rows = cursor.fetchall()
+    conn.close()
+    return [{"path": r['path'], "filename": r['filename']} for r in rows]
+
+
+def get_incoming_symlinks(path: str) -> List[Dict]:
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT path, filename
+        FROM files
+        WHERE symlink_target = ?
+    """, (path,))
+
+    rows = cursor.fetchall()
+    conn.close()
+    return [{"path": r['path'], "filename": r['filename']} for r in rows]

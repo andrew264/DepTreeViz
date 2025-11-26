@@ -5,11 +5,11 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .core.db import get_subgraph, search_files
+from .core.db import get_incoming_symlinks, get_reverse_dependencies, get_subgraph, search_files
 from .core.resolver import resolve_graph
 from .core.scanner import scan_directories
 from .core.state import scan_state
-from .schemas import GraphRequest, GraphResponse, ScanRequest, ScanResponse, SearchResult
+from .schemas import GraphRequest, GraphResponse, NodeContextResponse, ScanRequest, ScanResponse, SearchResult
 
 app = FastAPI(title="Binary Dependency Visualizer")
 
@@ -58,6 +58,13 @@ async def graph_endpoint(payload: GraphRequest):
 
     files = get_subgraph(payload.targets, payload.upstream_depth, payload.downstream_depth)
     return GraphResponse(files=files)
+
+
+@app.get("/api/node/context", response_model=NodeContextResponse)
+async def node_context_endpoint(path: str = Query(...)):
+    needed_by = get_reverse_dependencies(path)
+    symlinks_to = get_incoming_symlinks(path)
+    return NodeContextResponse(needed_by=[SearchResult(**x) for x in needed_by], symlinks_to=[SearchResult(**x) for x in symlinks_to])
 
 
 if not os.path.exists("static"):

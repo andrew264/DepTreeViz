@@ -3,21 +3,60 @@ let activeTargets = new Map();
 let currentGraphData = [];
 let loadedDetails = {};
 let scanPollInterval = null;
+let renderDebounceTimer = null;
 
 document.addEventListener('DOMContentLoaded', () => {
     initPersistence();
     renderTargetList();
+    setupSidebars();
+
+    document.addEventListener('click', (e) => {
+        const menu = document.getElementById('contextMenu');
+        if (menu.style.display === 'block' && !menu.contains(e.target)) {
+            menu.style.display = 'none';
+        }
+    });
 });
 
 document.getElementById('scanBtn').addEventListener('click', runScan);
 document.getElementById('searchBtn').addEventListener('click', runSearch);
 document.getElementById('searchInput').addEventListener('keypress', (e) => { if(e.key === 'Enter') runSearch(); });
-document.getElementById('addToTargetsBtn').addEventListener('click', addCurrentDetailToTargets);
-document.getElementById('renderBtn').addEventListener('click', fetchAndRenderGraph);
+document.getElementById('searchInput').addEventListener('input', runSearch);
 document.getElementById('clearTargetsBtn').addEventListener('click', clearTargets);
-document.getElementById('resetViewBtn').addEventListener('click', () => { if(cy) cy.fit(); });
+document.getElementById('resetViewBtn').addEventListener('click', () => { if(cy) cy.fit(50); });
 document.getElementById('toggleSymlinks').addEventListener('change', () => { if(cy) renderGraph(currentGraphData); });
 document.getElementById('toggleMissing').addEventListener('change', () => { if(cy) renderGraph(currentGraphData); });
+document.getElementById('upstreamDepth').addEventListener('change', triggerAutoRender);
+document.getElementById('downstreamDepth').addEventListener('change', triggerAutoRender);
+
+document.getElementById('ctxAddToTargets').addEventListener('click', () => {
+    const menu = document.getElementById('contextMenu');
+    const path = menu.dataset.path;
+    const filename = menu.dataset.filename;
+    if(path && filename) {
+        addTarget(path, filename);
+        menu.style.display = 'none';
+    }
+});
+
+function setupSidebars() {
+    const leftSidebar = document.getElementById('left-sidebar');
+    const rightSidebar = document.getElementById('right-sidebar');
+    const leftToggle = document.getElementById('left-toggle');
+    const rightToggle = document.getElementById('right-toggle');
+
+    leftToggle.addEventListener('click', () => {
+        leftSidebar.classList.toggle('collapsed');
+        leftToggle.innerHTML = leftSidebar.classList.contains('collapsed') ? '&raquo;' : '&laquo;';
+        setTimeout(() => { if(cy) cy.resize(); }, 350);
+    });
+
+    rightToggle.addEventListener('click', () => {
+        rightSidebar.classList.toggle('collapsed');
+        rightToggle.innerHTML = rightSidebar.classList.contains('collapsed') ? '&laquo;' : '&raquo;';
+        setTimeout(() => { if(cy) cy.resize(); }, 350);
+    });
+}
 
 function initPersistence() {
     const savedRoots = localStorage.getItem('viz_roots');
@@ -38,7 +77,7 @@ async function runScan() {
     localStorage.setItem('viz_roots', document.getElementById('rootsInput').value);
 
     btn.disabled = true;
-    overlay.style.display = 'block';
+    overlay.style.display = 'flex';
     overlayText.textContent = 'Initiating scan...';
 
     try {
@@ -76,7 +115,6 @@ function startPolling() {
                 clearInterval(scanPollInterval);
                 document.getElementById('loadingOverlay').style.display = 'none';
                 document.getElementById('scanBtn').disabled = false;
-                alert("Scan Complete!");
             } else {
                 let msg = status.message;
                 if (status.total > 0) {
@@ -109,11 +147,25 @@ async function runSearch() {
             resultList.style.display = 'block';
             results.forEach(item => {
                 const li = document.createElement('li');
-                li.textContent = item.filename;
-                li.title = item.path;
-                li.onclick = () => {
-                    showPreviewDetails(item);
+
+                const spanName = document.createElement('span');
+                spanName.textContent = item.filename;
+                spanName.className = 'search-item-name';
+                spanName.title = item.path;
+
+                const addBtn = document.createElement('button');
+                addBtn.textContent = '+';
+                addBtn.className = 'search-add-btn';
+                addBtn.title = "Add to Targets";
+                addBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    addTarget(item.path, item.filename);
                 };
+
+                li.appendChild(spanName);
+                li.appendChild(addBtn);
+                li.onclick = () => showPreviewDetails(item);
+
                 resultList.appendChild(li);
             });
         }
@@ -123,33 +175,32 @@ async function runSearch() {
 }
 
 function showPreviewDetails(item) {
-    document.getElementById('detailsPanel').style.display = 'block';
-    document.getElementById('d_filename').textContent = item.filename;
-    document.getElementById('d_path').textContent = item.path;
-    document.getElementById('d_type').textContent = "";
-    document.getElementById('d_bitness').textContent = "";
-    document.getElementById('symlinkSection').style.display = 'none';
-
-    document.getElementById('addToTargetsBtn').dataset.path = item.path;
-    document.getElementById('addToTargetsBtn').dataset.filename = item.filename;
+    updateDetailsPanel(item);
 }
 
-function addCurrentDetailToTargets() {
-    const btn = document.getElementById('addToTargetsBtn');
-    const path = btn.dataset.path;
-    const filename = btn.dataset.filename;
-
-    if (!path) return;
-
+function addTarget(path, filename) {
     if (!activeTargets.has(path)) {
         activeTargets.set(path, { filename: filename, enabled: true });
         renderTargetList();
+        triggerAutoRender();
     }
+}
+
+function triggerAutoRender() {
+    if (renderDebounceTimer) clearTimeout(renderDebounceTimer);
+    renderDebounceTimer = setTimeout(() => {
+        fetchAndRenderGraph();
+    }, 600);
 }
 
 function renderTargetList() {
     const list = document.getElementById('targetList');
     list.innerHTML = '';
+
+    if (activeTargets.size === 0) {
+        list.innerHTML = '<div class="empty-state">No targets selected</div>';
+        return;
+    }
 
     activeTargets.forEach((val, key) => {
         const div = document.createElement('div');
@@ -161,6 +212,7 @@ function renderTargetList() {
         cb.onchange = () => {
             val.enabled = cb.checked;
             renderTargetList();
+            triggerAutoRender();
         };
 
         const info = document.createElement('div');
@@ -169,10 +221,11 @@ function renderTargetList() {
 
         const remove = document.createElement('span');
         remove.className = 'remove-target';
-        remove.textContent = '×';
+        remove.innerHTML = '&times;';
         remove.onclick = () => {
             activeTargets.delete(key);
             renderTargetList();
+            triggerAutoRender();
         };
 
         div.appendChild(cb);
@@ -183,8 +236,12 @@ function renderTargetList() {
 }
 
 function clearTargets() {
+    if (activeTargets.size > 0 && !confirm('Clear all targets?')) return;
     activeTargets.clear();
     renderTargetList();
+    if(cy) cy.elements().remove();
+    currentGraphData = [];
+    document.getElementById('detailsPanel').style.display = 'none';
 }
 
 async function fetchAndRenderGraph() {
@@ -194,15 +251,17 @@ async function fetchAndRenderGraph() {
     });
 
     if (targets.length === 0) {
-        alert("No enabled targets selected.");
+        if(cy) cy.elements().remove();
         return;
     }
 
     const overlay = document.getElementById('loadingOverlay');
     const overlayText = document.getElementById('loadingText');
 
-    overlay.style.display = 'block';
-    overlayText.textContent = 'Fetching Subgraph...';
+    if(overlay) {
+        overlay.style.display = 'flex';
+        overlayText.textContent = 'Updating Graph...';
+    }
 
     const upstream = parseInt(document.getElementById('upstreamDepth').value) || 1;
     const downstream = parseInt(document.getElementById('downstreamDepth').value) || 1;
@@ -229,9 +288,9 @@ async function fetchAndRenderGraph() {
         renderGraph(currentGraphData);
 
     } catch (e) {
-        alert(e.message);
+        console.error("Render error:", e);
     } finally {
-        overlay.style.display = 'none';
+        if(overlay) overlay.style.display = 'none';
     }
 }
 
@@ -245,13 +304,19 @@ function renderGraph(files) {
     files.forEach(f => {
         if (f.is_symlink && !showSymlinks) return;
 
-        let color = '#888';
-        if (f.bitness === 32) color = '#ff6b6b';
-        if (f.bitness === 64) color = '#4dabf7';
-        if (f.is_symlink) color = '#fcc419';
+        let color = '#757575';
+        let shape = 'ellipse';
+
+        if (f.bitness === 32) color = '#e57373';
+        if (f.bitness === 64) color = '#64b5f6';
+        if (f.is_symlink) {
+            color = '#fff176';
+            shape = 'diamond';
+        }
 
         if (activeTargets.has(f.path)) {
-            color = '#69db7c';
+            color = '#81c784';
+            shape = 'star';
         }
 
         elements.push({
@@ -259,6 +324,7 @@ function renderGraph(files) {
                 id: f.path,
                 label: f.filename,
                 color: color,
+                shape: shape,
                 type: f.is_symlink ? 'symlink' : 'file',
                 bitness: f.bitness
             }
@@ -273,9 +339,7 @@ function renderGraph(files) {
             f.resolved_dependencies.forEach(dep => {
                 if (dep.status === 'RESOLVED' && dep.resolved_path) {
 
-                    if (!loadedPaths.has(dep.resolved_path)) {
-                        return;
-                    }
+                    if (!loadedPaths.has(dep.resolved_path)) return;
 
                     const targetFile = loadedDetails[dep.resolved_path];
                     if (targetFile && targetFile.is_symlink && !showSymlinks) return;
@@ -284,7 +348,7 @@ function renderGraph(files) {
                         data: {
                             source: f.path,
                             target: dep.resolved_path,
-                            color: '#555'
+                            color: '#666'
                         }
                     });
                 } else if (showMissing) {
@@ -293,8 +357,8 @@ function renderGraph(files) {
                          elements.push({
                             data: {
                                 id: missingId,
-                                label: dep.name + ' (?)',
-                                color: '#333',
+                                label: dep.name,
+                                color: '#424242',
                                 type: 'missing'
                             }
                          });
@@ -304,7 +368,7 @@ function renderGraph(files) {
                         data: {
                             source: f.path,
                             target: missingId,
-                            color: '#442222'
+                            color: '#4a3b3b'
                         }
                     });
                 }
@@ -322,49 +386,70 @@ function renderGraph(files) {
                 selector: 'node',
                 style: {
                     'background-color': 'data(color)',
+                    'shape': 'data(shape)',
                     'label': 'data(label)',
                     'color': '#fff',
-                    'font-size': '10px',
-                    'min-zoomed-font-size': 8,
+                    'font-size': '14px',
+                    'font-weight': 'bold',
                     'text-valign': 'center',
                     'text-halign': 'center',
-                    'width': 30,
-                    'height': 30
+                    'text-outline-width': 2,
+                    'text-outline-color': '#111',
+                    'text-background-color': '#1e1e1e',
+                    'text-background-opacity': 0.7,
+                    'text-background-padding': '4px',
+                    'text-background-shape': 'roundrectangle',
+                    'width': 40,
+                    'height': 40,
+                    'border-width': 1,
+                    'border-color': 'rgba(255,255,255,0.3)',
+                    'z-index': 10
                 }
             },
             {
                 selector: 'node[type="missing"]',
                 style: {
                     'shape': 'hexagon',
-                    'background-opacity': 0.5,
-                    'border-width': 1,
-                    'border-color': '#ff4444'
+                    'background-opacity': 0.4,
+                    'border-style': 'dashed',
+                    'border-width': 2,
+                    'border-color': '#ff5252',
+                    'color': '#ff5252',
+                    'label': 'data(label)'
                 }
             },
             {
                 selector: 'edge',
                 style: {
-                    'width': 1,
+                    'width': 2,
                     'line-color': 'data(color)',
                     'target-arrow-color': 'data(color)',
                     'target-arrow-shape': 'triangle',
                     'curve-style': 'bezier',
-                    'opacity': 0.5
+                    'opacity': 0.6,
+                    'arrow-scale': 1.2,
+                    'z-index': 1
                 }
             },
             {
                 selector: ':selected',
                 style: {
-                    'border-width': 2,
+                    'border-width': 3,
                     'border-color': '#fff',
-                    'width': 40,
-                    'height': 40
+                    'width': 50,
+                    'height': 50,
+                    'text-background-color': '#0e639c',
+                    'text-background-opacity': 1,
+                    'z-index': 100
                 }
             }
         ],
         layout: {
-            name: 'cose',
-            animate: false
+            name: 'breadthfirst',
+            direction: 'leftward',
+            directed: true,
+            avoidOverlap: true,
+            animate: false,
         }
     });
 
@@ -372,17 +457,41 @@ function renderGraph(files) {
         const node = evt.target;
         if (node.data('type') !== 'missing') {
             const f = loadedDetails[node.id()];
-            if (f) updateDetailsPanel(f);
+            if (f) {
+                updateDetailsPanel(f);
+            } else {
+                updateDetailsPanel({
+                    filename: node.data('label'),
+                    path: node.id(),
+                    bitness: node.data('bitness')
+                });
+            }
+        }
+    });
+
+    cy.on('cxttap', 'node', function(evt){
+        const node = evt.target;
+        if (node.data('type') !== 'missing') {
+            const menu = document.getElementById('contextMenu');
+            menu.style.top = evt.originalEvent.clientY + 'px';
+            menu.style.left = evt.originalEvent.clientX + 'px';
+            menu.style.display = 'block';
+            menu.dataset.path = node.id();
+            menu.dataset.filename = node.data('label');
         }
     });
 }
 
-function updateDetailsPanel(file) {
+async function updateDetailsPanel(file) {
     document.getElementById('detailsPanel').style.display = 'block';
-    document.getElementById('d_filename').textContent = file.filename;
-    document.getElementById('d_path').textContent = file.path;
-    document.getElementById('d_type').textContent = file.is_symlink ? "Symlink" : (file.elf_type || "N/A");
-    document.getElementById('d_bitness').textContent = file.bitness || "N/A";
+
+    const bitness = (file.bitness !== undefined && file.bitness !== null) ? file.bitness : "N/A";
+    const type = file.elf_type || (file.is_symlink ? "Symlink" : "N/A");
+
+    document.getElementById('d_filename').textContent = file.filename || "";
+    document.getElementById('d_path').textContent = file.path || "";
+    document.getElementById('d_type').textContent = type;
+    document.getElementById('d_bitness').textContent = bitness;
 
     const symSection = document.getElementById('symlinkSection');
     if (file.is_symlink && file.symlink_target) {
@@ -392,6 +501,96 @@ function updateDetailsPanel(file) {
         symSection.style.display = 'none';
     }
 
-    document.getElementById('addToTargetsBtn').dataset.path = file.path;
-    document.getElementById('addToTargetsBtn').dataset.filename = file.filename;
+    const listNeeded = document.getElementById('list_needed');
+    const listNeededBy = document.getElementById('list_needed_by');
+    const listSymlinksTo = document.getElementById('list_symlinks_to');
+
+    listNeeded.innerHTML = '';
+    listNeededBy.innerHTML = '<li style="color:#666; font-style:italic; padding:6px;">Loading...</li>';
+    listSymlinksTo.innerHTML = '<li style="color:#666; font-style:italic; padding:6px;">Loading...</li>';
+
+    document.getElementById('count_needed').textContent = '0';
+    document.getElementById('count_needed_by').textContent = '...';
+    document.getElementById('count_symlinks_to').textContent = '...';
+
+    if (file.resolved_dependencies && file.resolved_dependencies.length > 0) {
+        document.getElementById('count_needed').textContent = file.resolved_dependencies.length;
+        file.resolved_dependencies.forEach(dep => {
+            const li = document.createElement('li');
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'detail-list-name';
+            nameSpan.textContent = dep.name;
+
+            if (dep.resolved_path) {
+                nameSpan.title = dep.resolved_path;
+                nameSpan.onclick = () => {
+                    if (loadedDetails[dep.resolved_path]) {
+                        updateDetailsPanel(loadedDetails[dep.resolved_path]);
+                    }
+                };
+            } else {
+                nameSpan.style.color = '#ef5350';
+                nameSpan.title = "Unresolved";
+            }
+
+            const addBtn = document.createElement('button');
+            addBtn.className = 'mini-btn';
+            addBtn.textContent = '+';
+            addBtn.onclick = () => {
+                if(dep.resolved_path) addTarget(dep.resolved_path, dep.name);
+            };
+
+            li.appendChild(nameSpan);
+            if(dep.resolved_path) li.appendChild(addBtn);
+            listNeeded.appendChild(li);
+        });
+    } else {
+        listNeeded.innerHTML = '<li style="color:#666; font-style:italic; padding:6px;">None</li>';
+    }
+
+    try {
+        const response = await fetch(`/api/node/context?path=${encodeURIComponent(file.path)}`);
+        if (!response.ok) throw new Error("Context fetch failed");
+
+        const data = await response.json();
+        populateDetailList(listNeededBy, data.needed_by, 'count_needed_by');
+        populateDetailList(listSymlinksTo, data.symlinks_to, 'count_symlinks_to');
+
+    } catch (e) {
+        console.error(e);
+        listNeededBy.innerHTML = '<li style="color:#ef5350; padding:6px;">Error fetching data</li>';
+        listSymlinksTo.innerHTML = '<li style="color:#ef5350; padding:6px;">Error fetching data</li>';
+    }
+}
+
+function populateDetailList(ulElement, items, countId) {
+    ulElement.innerHTML = '';
+    document.getElementById(countId).textContent = items.length;
+
+    if (items.length === 0) {
+        ulElement.innerHTML = '<li style="color:#666; font-style:italic; padding:6px;">None</li>';
+        return;
+    }
+
+    items.forEach(item => {
+        const li = document.createElement('li');
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'detail-list-name';
+        nameSpan.textContent = item.filename;
+        nameSpan.title = item.path;
+        nameSpan.onclick = () => {
+             if (loadedDetails[item.path]) {
+                updateDetailsPanel(loadedDetails[item.path]);
+            }
+        };
+
+        const addBtn = document.createElement('button');
+        addBtn.className = 'mini-btn';
+        addBtn.textContent = '+';
+        addBtn.onclick = () => addTarget(item.path, item.filename);
+
+        li.appendChild(nameSpan);
+        li.appendChild(addBtn);
+        ulElement.appendChild(li);
+    });
 }

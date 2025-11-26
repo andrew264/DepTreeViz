@@ -27,3 +27,8 @@ class GraphRequest(BaseModel):
 
 class GraphResponse(BaseModel):
     files: List[ScannedFile]
+
+
+class NodeContextResponse(BaseModel):
+    needed_by: List[SearchResult]
+    symlinks_to: List[SearchResult]
