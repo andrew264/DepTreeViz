@@ -3,73 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
-    <title>Binary Dependency Visualizer</title>
+    <title>Dependency Viz</title>
     <link href="https://fonts.googleapis.com" rel="preconnect">
     <link crossorigin href="https://fonts.gstatic.com" rel="preconnect">
     <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=M+PLUS+Rounded+1c&display=swap"
           rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.33.1/cytoscape.min.js"></script>
-    <link href="style.css" rel="stylesheet">
+    <link href="css/base.css" rel="stylesheet">
+    <link href="css/sidebar.css" rel="stylesheet">
+    <link href="css/components.css" rel="stylesheet">
 </head>
 <body>
 
-<div class="sidebar-container">
-    <div class="sidebar left" id="left-sidebar">
-        <details>
-            <summary>Scanner Config</summary>
-            <div class="details-content">
-                <div class="form-group">
-                    <label>Root Directories</label>
-                    <textarea id="rootsInput" placeholder="/usr/bin&#10;/lib" rows="5"></textarea>
-                </div>
-                <button id="scanBtn">Run Full Scan</button>
-            </div>
-        </details>
-
-        <hr>
-
-        <h2>Search Files</h2>
-        <div class="form-group search-container">
-            <div class="input-with-button">
-                <input id="searchInput" placeholder="Search binaries..." type="text">
-                <button class="secondary" id="searchBtn">Go</button>
-            </div>
-            <ul id="searchResults" style="display: none;"></ul>
-        </div>
-
-        <hr>
-
-        <div id="detailsPanel" style="display: none;">
-            <h3>Node Details</h3>
-            <div class="detail-row"><strong>File:</strong> <span id="d_filename"></span></div>
-            <div class="detail-row"><strong>Path:</strong> <span id="d_path"></span></div>
-            <div class="detail-row"><strong>Type:</strong> <span id="d_type"></span></div>
-            <div class="detail-row"><strong>Bitness:</strong> <span id="d_bitness"></span></div>
-
-            <div id="symlinkSection" style="display: none;">
-                <h4>Symlink Target</h4>
-                <div class="code-block" id="d_symlink"></div>
-            </div>
-
-            <hr>
-
-            <details>
-                <summary>Needed (<span id="count_needed">0</span>)</summary>
-                <ul class="detail-list" id="list_needed"></ul>
-            </details>
-
-            <details>
-                <summary>Needed By (<span id="count_needed_by">0</span>)</summary>
-                <ul class="detail-list" id="list_needed_by"></ul>
-            </details>
-
-            <details>
-                <summary>Symlinked By (<span id="count_symlinks_to">0</span>)</summary>
-                <ul class="detail-list" id="list_symlinks_to"></ul>
-            </details>
-        </div>
+<div class="search-overlay">
+    <div class="input-wrapper">
+        <input id="searchInput" placeholder="Search binaries... (Ctrl + F)" type="text">
+        <span class="search-icon">🔍</span>
     </div>
-    <div class="toggle-btn left-toggle" id="left-toggle">&laquo;</div>
+    <ul id="searchResults"></ul>
 </div>
 
 <div class="graph-wrapper">
@@ -80,55 +31,109 @@
     <div id="cy"></div>
 </div>
 
-<div id="contextMenu">
-    <div class="ctx-item" id="ctxAddToTargets">Add to Targets</div>
-</div>
-
 <div class="sidebar-container">
-    <div class="toggle-btn right-toggle" id="right-toggle">&raquo;</div>
-    <div class="sidebar right" id="right-sidebar">
+    <div class="toggle-btn" id="right-toggle">&raquo;</div>
+    <div class="sidebar" id="right-sidebar">
         <div class="sidebar-header">
-            <h2>Active Targets</h2>
-            <button class="icon-btn danger" id="clearTargetsBtn" title="Clear All">Clear</button>
+            <span>Graph Manager</span>
+            <button class="icon-btn danger" id="clearTargetsBtn" title="Clear All">&times;</button>
         </div>
 
-        <div id="targetList">
-            <div class="empty-state">No targets selected</div>
+        <div class="panel-grow">
+            <div class="panel-sub-header">Active Targets</div>
+            <div id="targetList"></div>
         </div>
 
-        <hr>
-
-        <details>
-            <summary>Graph Settings</summary>
-            <div class="details-content">
+        <details class="panel-section" open>
+            <summary>SETTINGS</summary>
+            <div class="panel-content">
                 <div class="form-group">
-                    <label>Upstream Depth</label>
-                    <input id="upstreamDepth" max="10" min="0" type="number" value="1">
+                    <label>Needs Depth</label>
+                    <input id="upstreamDepth" max="10" min="1" type="number" value="1">
                 </div>
                 <div class="form-group">
-                    <label>Downstream Depth</label>
-                    <input id="downstreamDepth" max="10" min="0" type="number" value="1">
+                    <label>Needed By Depth</label>
+                    <input id="downstreamDepth" max="10" min="1" type="number" value="1">
                 </div>
-
-                <button class="secondary" id="resetViewBtn">Fit View</button>
-
-                <div class="form-group" style="margin-top: 15px;">
-                    <div class="checkbox-group">
-                        <label class="checkbox-label">
-                            <input id="toggleSymlinks" type="checkbox">
-                            <span>Show Symlinks</span>
-                        </label>
-                        <label class="checkbox-label">
-                            <input checked id="toggleMissing" type="checkbox">
-                            <span>Show Missing</span>
-                        </label>
+                <div class="form-group">
+                    <div class="checkbox-row">
+                        <input id="toggleSymlinks" type="checkbox">
+                        <span>Show Symlinks</span>
+                    </div>
+                    <div class="checkbox-row">
+                        <input checked id="toggleMissing" type="checkbox">
+                        <span>Show Missing</span>
                     </div>
                 </div>
+                <button class="secondary" id="resetViewBtn">Fit View</button>
             </div>
         </details>
     </div>
 </div>
 
-<script src="app.js"></script>
+<div class="floating-panel" id="detailsPanel" style="display: none;">
+    <div class="panel-header">
+        <h3>Details</h3>
+        <span class="close-panel-btn"
+              onclick="document.getElementById('detailsPanel').style.display='none'">&times;</span>
+    </div>
+    <div class="detail-content-scroll">
+        <div class="detail-row"><strong>File:</strong> <span id="d_filename"></span></div>
+        <div class="detail-row"><strong>Path:</strong> <span id="d_path" style="color:#888;"></span></div>
+        <div class="detail-row"><strong>Type:</strong> <span id="d_type"></span></div>
+
+        <div id="symlinkSection" style="display:none; margin-top:8px;">
+            <div style="font-size:10px; color:#aaa;">SYMLINK TARGET</div>
+            <div id="d_symlink" style="background:#111; padding:4px; font-family:monospace; margin-top:2px;"></div>
+        </div>
+
+        <hr>
+
+        <details open>
+            <summary style="font-size:11px; color:#aaa; cursor:pointer;">NEEDS (<span id="count_needed">0</span>)
+            </summary>
+            <ul class="detail-list" id="list_needed"></ul>
+        </details>
+        <div style="height:8px;"></div>
+        <details>
+            <summary style="font-size:11px; color:#aaa; cursor:pointer;">NEEDED BY (<span id="count_needed_by">0</span>)
+            </summary>
+            <ul class="detail-list" id="list_needed_by"></ul>
+        </details>
+        <div style="height:8px;"></div>
+        <details>
+            <summary style="font-size:11px; color:#aaa; cursor:pointer;">SYMLINKS (<span id="count_symlinks_to">0</span>)
+            </summary>
+            <ul class="detail-list" id="list_symlinks_to"></ul>
+        </details>
+    </div>
+</div>
+
+<div class="settings-trigger" id="settingsTrigger">⚙</div>
+
+<div class="modal" id="configModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Configuration</h3>
+            <span class="close-modal">&times;</span>
+        </div>
+        <div class="modal-body">
+            <label style="display:block; margin-bottom:8px; color:#ccc;">Scan Roots</label>
+            <textarea id="rootsInput" placeholder="/usr/bin" rows="6" style="width:100%"></textarea>
+        </div>
+        <div class="modal-footer">
+            <button id="scanBtn">Run Scan</button>
+        </div>
+    </div>
+</div>
+
+<div id="contextMenu">
+    <div class="ctx-item" id="ctxAddToTargets">Add to Targets</div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/graph.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>

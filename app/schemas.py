@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel
 
@@ -17,6 +17,9 @@ class ScanResponse(BaseModel):
 class SearchResult(BaseModel):
     path: str
     filename: str
+    is_symlink: bool = False
+    symlink_target: Optional[str] = None
+    bitness: int = 0
 
 
 class GraphRequest(BaseModel):

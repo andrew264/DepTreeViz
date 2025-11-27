@@ -143,9 +143,19 @@ def search_files(query: str) -> List[Dict]:
     cursor = conn.cursor()
 
     like_query = f"%{query}%"
-    cursor.execute("SELECT path, filename FROM files WHERE filename LIKE ? LIMIT 50", (like_query,))
+    cursor.execute("""
+        SELECT path, filename, is_symlink, symlink_target, bitness 
+        FROM files 
+        WHERE filename LIKE ? 
+        LIMIT 50
+    """, (like_query,))
 
-    results = [{"path": r['path'], "filename": r['filename']} for r in cursor.fetchall()]
+    results = []
+    for r in cursor.fetchall():
+        results.append({
+            "path": r['path'], "filename": r['filename'], "is_symlink": bool(r['is_symlink']), "symlink_target": r['symlink_target'], "bitness": r['bitness']
+        })
+
     conn.close()
     return results
 
@@ -230,7 +240,7 @@ def get_reverse_dependencies(path: str) -> List[Dict]:
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT DISTINCT f.path, f.filename
+        SELECT DISTINCT f.path, f.filename, f.is_symlink, f.symlink_target, f.bitness
         FROM dependencies d
         JOIN files f ON f.path = d.source_path
         WHERE d.resolved_path = ?
@@ -238,7 +248,13 @@ def get_reverse_dependencies(path: str) -> List[Dict]:
 
     rows = cursor.fetchall()
     conn.close()
-    return [{"path": r['path'], "filename": r['filename']} for r in rows]
+
+    results = []
+    for r in rows:
+        results.append({
+            "path": r['path'], "filename": r['filename'], "is_symlink": bool(r['is_symlink']), "symlink_target": r['symlink_target'], "bitness": r['bitness']
+        })
+    return results
 
 
 def get_incoming_symlinks(path: str) -> List[Dict]:
@@ -246,11 +262,17 @@ def get_incoming_symlinks(path: str) -> List[Dict]:
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT path, filename
+        SELECT path, filename, is_symlink, symlink_target, bitness
         FROM files
         WHERE symlink_target = ?
     """, (path,))
 
     rows = cursor.fetchall()
     conn.close()
-    return [{"path": r['path'], "filename": r['filename']} for r in rows]
+
+    results = []
+    for r in rows:
+        results.append({
+            "path": r['path'], "filename": r['filename'], "is_symlink": bool(r['is_symlink']), "symlink_target": r['symlink_target'], "bitness": r['bitness']
+        })
+    return results
