@@ -121,13 +121,22 @@ function renderGraph(files, containerId, activeTargets, loadedDetails, onNodeTap
             {
                 selector: 'edge',
                 style: {
-                    'width': 1,
+                    'width': 2,
                     'line-color': 'data(color)',
                     'target-arrow-color': 'data(color)',
                     'target-arrow-shape': 'triangle',
                     'curve-style': 'bezier',
-                    'opacity': 0.5,
+                    'opacity': 0.7,
                     'arrow-scale': 0.8
+                }
+            },
+            {
+                selector: 'edge:active',
+                style: {
+                    'width': 4,
+                    'line-color': '#fff',
+                    'target-arrow-color': '#fff',
+                    'opacity': 1
                 }
             },
             {

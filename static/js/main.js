@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (savedRoots) document.getElementById('rootsInput').value = savedRoots;
 
     setupEvents();
+    if(UI.init) UI.init();
+    if(PanelManager.init) PanelManager.init();
 });
 
 function setupEvents() {
@@ -29,11 +31,20 @@ function setupEvents() {
 
     document.getElementById('searchInput').oninput = debounce(async (e) => {
         const q = e.target.value;
+        const isSymbolMode = document.getElementById('searchModeSymbol').checked;
+
         if (q.length < 2) {
             document.getElementById('searchResults').style.display = 'none';
             return;
         }
-        const res = await API.search(q);
+
+        let res;
+        if (isSymbolMode) {
+             res = await API.searchSymbols(q);
+        } else {
+             res = await API.search(q);
+        }
+
         UI.renderSearchResults(res, (item) => {
             addTarget(item.path, item.filename, item);
             document.getElementById('searchResults').style.display = 'none';
@@ -159,7 +170,18 @@ async function updateGraph() {
         currentGraphData = data.files;
         loadedDetails = {};
         currentGraphData.forEach(f => loadedDetails[f.path] = f);
-        renderGraph(currentGraphData, 'cy', activeTargets, loadedDetails, onNodeTap, onNodeContext);
+        const cyInst = renderGraph(currentGraphData, 'cy', activeTargets, loadedDetails, onNodeTap, onNodeContext);
+
+        if(cyInst) {
+            cyInst.on('tap', 'edge', (evt) => {
+                const edge = evt.target;
+                const src = edge.source().id();
+                const tgt = edge.target().id();
+                if (!edge.target().data('type') || edge.target().data('type') === 'file' || edge.target().data('type') === 'symlink') {
+                     UI.showEdgeDetails(src, tgt);
+                }
+            });
+        }
     } catch(e) {
         console.error(e);
     }

@@ -23,6 +23,12 @@ const API = {
         return response.json();
     },
 
+    async searchSymbols(query) {
+        const response = await fetch(`/api/symbols/search?q=${encodeURIComponent(query)}`);
+        if (!response.ok) return [];
+        return response.json();
+    },
+
     async getGraph(targets, upstream, downstream) {
         const response = await fetch('/api/graph', {
             method: 'POST',
@@ -40,6 +46,18 @@ const API = {
     async getNodeContext(path) {
         const response = await fetch(`/api/node/context?path=${encodeURIComponent(path)}`);
         if (!response.ok) throw new Error("Context fetch failed");
+        return response.json();
+    },
+
+    async getNodeSymbols(path) {
+        const response = await fetch(`/api/node/symbols?path=${encodeURIComponent(path)}`);
+        if (!response.ok) throw new Error("Symbol fetch failed");
+        return response.json();
+    },
+
+    async getEdgeReasons(source, target) {
+        const response = await fetch(`/api/edge/reasons?source=${encodeURIComponent(source)}&target=${encodeURIComponent(target)}`);
+        if (!response.ok) throw new Error("Edge reason fetch failed");
         return response.json();
     }
 };

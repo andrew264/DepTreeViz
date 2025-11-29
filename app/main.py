@@ -5,11 +5,11 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .core.db import get_incoming_symlinks, get_reverse_dependencies, get_subgraph, search_files
+from .core.db import get_dependency_reasons, get_file_symbols, get_incoming_symlinks, get_reverse_dependencies, get_subgraph, search_files, search_symbols
 from .core.resolver import resolve_graph
 from .core.scanner import scan_directories
 from .core.state import scan_state
-from .schemas import GraphRequest, GraphResponse, NodeContextResponse, ScanRequest, ScanResponse, SearchResult
+from .schemas import EdgeReasonResponse, GraphRequest, GraphResponse, NodeContextResponse, ScanRequest, ScanResponse, SearchResult, SymbolItem, SymbolSearchResult
 
 app = FastAPI(title="Binary Dependency Visualizer")
 
@@ -51,6 +51,12 @@ async def search_endpoint(q: str = Query(..., min_length=2)):
     return [SearchResult(**r) for r in results]
 
 
+@app.get("/api/symbols/search", response_model=List[SymbolSearchResult])
+async def symbol_search_endpoint(q: str = Query(..., min_length=2)):
+    results = search_symbols(q)
+    return [SymbolSearchResult(**r) for r in results]
+
+
 @app.post("/api/graph", response_model=GraphResponse)
 async def graph_endpoint(payload: GraphRequest):
     if not payload.targets:
@@ -65,6 +71,17 @@ async def node_context_endpoint(path: str = Query(...)):
     needed_by = get_reverse_dependencies(path)
     symlinks_to = get_incoming_symlinks(path)
     return NodeContextResponse(needed_by=[SearchResult(**x) for x in needed_by], symlinks_to=[SearchResult(**x) for x in symlinks_to])
+
+
+@app.get("/api/node/symbols", response_model=List[SymbolItem])
+async def node_symbols_endpoint(path: str = Query(...)):
+    return get_file_symbols(path)
+
+
+@app.get("/api/edge/reasons", response_model=EdgeReasonResponse)
+async def edge_reasons_endpoint(source: str = Query(...), target: str = Query(...)):
+    reasons = get_dependency_reasons(source, target)
+    return EdgeReasonResponse(source=source, target=target, symbols=reasons)
 
 
 if not os.path.exists("static"):

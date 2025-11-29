@@ -21,10 +21,20 @@ class ResolutionStatus(str, Enum):
     UNRESOLVED = "UNRESOLVED"
 
 
+class SymbolType(str, Enum):
+    IMPORT = "IMPORT"
+    EXPORT = "EXPORT"
+
+
 class DependencyLink(BaseModel):
     name: str
     status: ResolutionStatus
     resolved_path: Optional[str] = None
+
+
+class ElfSymbol(BaseModel):
+    name: str
+    type: SymbolType
 
 
 class ScannedFile(BaseModel):
@@ -37,3 +47,4 @@ class ScannedFile(BaseModel):
     elf_type: ElfType = ElfType.UNKNOWN
     raw_dependencies: List[str] = []
     resolved_dependencies: List[DependencyLink] = []
+    symbols: List[ElfSymbol] = []

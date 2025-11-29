@@ -2,7 +2,7 @@ import os
 import sqlite3
 from typing import Dict, List, Optional, Tuple
 
-from .models import DependencyLink, ElfType, FileBitness, ResolutionStatus, ScannedFile
+from .models import DependencyLink, ElfType, FileBitness, ResolutionStatus, ScannedFile, SymbolType
 
 DB_PATH = "scan.db"
 
@@ -46,10 +46,22 @@ def init_db():
         )
     """)
 
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS symbols (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            file_path TEXT,
+            name TEXT,
+            type TEXT,
+            FOREIGN KEY(file_path) REFERENCES files(path)
+        )
+    """)
+
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_filename ON files(filename)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_dep_source ON dependencies(source_path)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_dep_resolved ON dependencies(resolved_path)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_symlink_target ON files(symlink_target)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_symbol_name ON symbols(name)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_symbol_file ON symbols(file_path)")
 
     conn.commit()
     conn.close()
@@ -61,12 +73,16 @@ def insert_files_batch(files: List[ScannedFile]):
 
     file_data = []
     dep_data = []
+    symbol_data = []
 
     for f in files:
         file_data.append((f.path, f.filename, 1 if f.is_symlink else 0, f.symlink_target, 1 if f.is_elf else 0, f.bitness.value, f.elf_type.value))
 
         for dep in f.raw_dependencies:
             dep_data.append((f.path, dep, None, ResolutionStatus.UNRESOLVED.value))
+
+        for sym in f.symbols:
+            symbol_data.append((f.path, sym.name, sym.type.value))
 
     cursor.executemany("""
         INSERT OR REPLACE INTO files (path, filename, is_symlink, symlink_target, is_elf, bitness, elf_type)
@@ -77,6 +93,12 @@ def insert_files_batch(files: List[ScannedFile]):
         INSERT INTO dependencies (source_path, dependency_name, resolved_path, status)
         VALUES (?, ?, ?, ?)
     """, dep_data)
+
+    if symbol_data:
+        cursor.executemany("""
+            INSERT INTO symbols (file_path, name, type)
+            VALUES (?, ?, ?)
+        """, symbol_data)
 
     conn.commit()
     conn.close()
@@ -275,4 +297,60 @@ def get_incoming_symlinks(path: str) -> List[Dict]:
         results.append({
             "path": r['path'], "filename": r['filename'], "is_symlink": bool(r['is_symlink']), "symlink_target": r['symlink_target'], "bitness": r['bitness']
         })
+    return results
+
+
+def search_symbols(query: str) -> List[Dict]:
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    like_query = f"%{query}%"
+    cursor.execute("""
+        SELECT s.name, s.type, f.path, f.filename, f.is_symlink, f.symlink_target, f.bitness
+        FROM symbols s
+        JOIN files f ON f.path = s.file_path
+        WHERE s.name LIKE ?
+        LIMIT 50
+    """, (like_query,))
+
+    results = []
+    for r in cursor.fetchall():
+        results.append({
+            "symbol": r['name'], "type": r['type'], "file": {
+                "path": r['path'], "filename": r['filename'], "is_symlink": bool(r['is_symlink']), "symlink_target": r['symlink_target'], "bitness": r['bitness']
+            }
+        })
+
+    conn.close()
+    return results
+
+
+def get_file_symbols(path: str) -> List[Dict]:
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT name, type FROM symbols WHERE file_path = ? ORDER BY name ASC
+    """, (path,))
+
+    results = [{"name": r['name'], "type": r['type']} for r in cursor.fetchall()]
+    conn.close()
+    return results
+
+
+def get_dependency_reasons(source_path: str, target_path: str) -> List[str]:
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT DISTINCT name FROM symbols 
+        WHERE file_path = ? AND type = 'IMPORT'
+        AND name IN (
+            SELECT name FROM symbols WHERE file_path = ? AND type = 'EXPORT'
+        )
+        ORDER BY name ASC
+    """, (source_path, target_path))
+
+    results = [r['name'] for r in cursor.fetchall()]
+    conn.close()
     return results

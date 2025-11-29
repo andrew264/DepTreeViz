@@ -19,6 +19,10 @@
     <div class="input-wrapper">
         <input id="searchInput" placeholder="Search binaries... (Ctrl + F)" type="text">
         <span class="search-icon">🔍</span>
+        <div class="search-toggle">
+            <input id="searchModeSymbol" type="checkbox">
+            <label for="searchModeSymbol">Symbols</label>
+        </div>
     </div>
     <ul id="searchResults"></ul>
 </div>
@@ -72,41 +76,65 @@
 </div>
 
 <div class="floating-panel" id="detailsPanel" style="display: none;">
-    <div class="panel-header">
-        <h3>Details</h3>
+    <div class="panel-header" id="detailsPanelHeader">
+        <h3 id="panelTitle">Details</h3>
         <span class="close-panel-btn"
               onclick="document.getElementById('detailsPanel').style.display='none'">&times;</span>
     </div>
-    <div class="detail-content-scroll">
-        <div class="detail-row"><strong>File:</strong> <span id="d_filename"></span></div>
-        <div class="detail-row"><strong>Path:</strong> <span id="d_path" style="color:#888;"></span></div>
-        <div class="detail-row"><strong>Type:</strong> <span id="d_type"></span></div>
 
-        <div id="symlinkSection" style="display:none; margin-top:8px;">
-            <div style="font-size:10px; color:#aaa;">SYMLINK TARGET</div>
-            <div id="d_symlink" style="background:#111; padding:4px; font-family:monospace; margin-top:2px;"></div>
+    <div class="panel-tabs">
+        <button class="tab-btn active" data-tab="tab-general">General</button>
+        <button class="tab-btn" data-tab="tab-symbols">Symbols</button>
+    </div>
+
+    <div class="detail-content-scroll">
+        <div id="tab-general" class="tab-content active">
+            <div class="detail-row"><strong>File:</strong> <span id="d_filename"></span></div>
+            <div class="detail-row"><strong>Path:</strong> <span id="d_path" style="color:#888;"></span></div>
+            <div class="detail-row"><strong>Type:</strong> <span id="d_type"></span></div>
+
+            <div id="symlinkSection" style="display:none; margin-top:8px;">
+                <div style="font-size:10px; color:#aaa;">SYMLINK TARGET</div>
+                <div id="d_symlink" style="background:#111; padding:4px; font-family:monospace; margin-top:2px;"></div>
+            </div>
+
+            <hr>
+
+            <details open>
+                <summary style="font-size:11px; color:#aaa; cursor:pointer;">NEEDS (<span id="count_needed">0</span>)
+                </summary>
+                <ul class="detail-list" id="list_needed"></ul>
+            </details>
+            <div style="height:8px;"></div>
+            <details>
+                <summary style="font-size:11px; color:#aaa; cursor:pointer;">NEEDED BY (<span id="count_needed_by">0</span>)
+                </summary>
+                <ul class="detail-list" id="list_needed_by"></ul>
+            </details>
+            <div style="height:8px;"></div>
+            <details>
+                <summary style="font-size:11px; color:#aaa; cursor:pointer;">SYMLINKS (<span id="count_symlinks_to">0</span>)
+                </summary>
+                <ul class="detail-list" id="list_symlinks_to"></ul>
+            </details>
         </div>
 
-        <hr>
+        <div id="tab-symbols" class="tab-content">
+            <div style="margin-bottom:8px;">
+                <input type="text" id="symbolFilter" placeholder="Filter symbols..." style="width:100%; padding:4px; font-size:11px;">
+            </div>
+            <ul class="detail-list" id="list_symbols"></ul>
+        </div>
 
-        <details open>
-            <summary style="font-size:11px; color:#aaa; cursor:pointer;">NEEDS (<span id="count_needed">0</span>)
-            </summary>
-            <ul class="detail-list" id="list_needed"></ul>
-        </details>
-        <div style="height:8px;"></div>
-        <details>
-            <summary style="font-size:11px; color:#aaa; cursor:pointer;">NEEDED BY (<span id="count_needed_by">0</span>)
-            </summary>
-            <ul class="detail-list" id="list_needed_by"></ul>
-        </details>
-        <div style="height:8px;"></div>
-        <details>
-            <summary style="font-size:11px; color:#aaa; cursor:pointer;">SYMLINKS (<span id="count_symlinks_to">0</span>)
-            </summary>
-            <ul class="detail-list" id="list_symlinks_to"></ul>
-        </details>
+        <div id="tab-edge" class="tab-content">
+             <div class="detail-row" style="color:#aaa; margin-bottom:10px;">
+                 Symbols imported by <span id="edge_source" style="color:#fff"></span> from <span id="edge_target" style="color:#fff"></span>
+             </div>
+             <ul class="detail-list" id="list_edge_reasons"></ul>
+        </div>
     </div>
+
+    <div class="resize-handle"></div>
 </div>
 
 <div class="settings-trigger" id="settingsTrigger">⚙</div>
@@ -133,6 +161,7 @@
 
 <script src="js/api.js"></script>
 <script src="js/graph.js"></script>
+<script src="js/panel.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
 </body>
