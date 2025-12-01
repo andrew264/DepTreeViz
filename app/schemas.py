@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel
 
@@ -37,9 +37,9 @@ class NodeContextResponse(BaseModel):
     symlinks_to: List[SearchResult]
 
 
-class SymbolItem(BaseModel):
-    name: str
-    type: SymbolType
+class FileSymbolsResponse(BaseModel):
+    exports: List[str]
+    imports: Dict[str, List[str]]
 
 
 class SymbolSearchResult(BaseModel):

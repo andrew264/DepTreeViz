@@ -9,7 +9,7 @@ from .core.db import get_dependency_reasons, get_file_symbols, get_incoming_syml
 from .core.resolver import resolve_graph
 from .core.scanner import scan_directories
 from .core.state import scan_state
-from .schemas import EdgeReasonResponse, GraphRequest, GraphResponse, NodeContextResponse, ScanRequest, ScanResponse, SearchResult, SymbolItem, SymbolSearchResult
+from .schemas import (EdgeReasonResponse, FileSymbolsResponse, GraphRequest, GraphResponse, NodeContextResponse, ScanRequest, ScanResponse, SearchResult, SymbolSearchResult)
 
 app = FastAPI(title="Binary Dependency Visualizer")
 
@@ -73,7 +73,7 @@ async def node_context_endpoint(path: str = Query(...)):
     return NodeContextResponse(needed_by=[SearchResult(**x) for x in needed_by], symlinks_to=[SearchResult(**x) for x in symlinks_to])
 
 
-@app.get("/api/node/symbols", response_model=List[SymbolItem])
+@app.get("/api/node/symbols", response_model=FileSymbolsResponse)
 async def node_symbols_endpoint(path: str = Query(...)):
     return get_file_symbols(path)
 

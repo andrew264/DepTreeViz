@@ -1,5 +1,5 @@
 const UI = {
-    currentSymbolList: [],
+    currentSymbolList: { exports: [], imports: {} },
 
     init() {
         document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -15,7 +15,21 @@ const UI = {
 
         document.getElementById('symbolFilter').addEventListener('input', (e) => {
             const val = e.target.value.toLowerCase();
-            const filtered = UI.currentSymbolList.filter(s => s.name.toLowerCase().includes(val));
+            const raw = UI.currentSymbolList;
+
+            const filtered = {
+                exports: (raw.exports || []).filter(s => s.toLowerCase().includes(val)),
+                imports: {}
+            };
+
+            if (raw.imports) {
+                for (const [lib, syms] of Object.entries(raw.imports)) {
+                    const matching = syms.filter(s => s.toLowerCase().includes(val));
+                    if (matching.length > 0) {
+                        filtered.imports[lib] = matching;
+                    }
+                }
+            }
             UI.renderSymbolList(filtered);
         });
     },
@@ -164,33 +178,64 @@ const UI = {
         });
     },
 
-    renderSymbolList(symbols) {
-        const ul = document.getElementById('list_symbols');
-        ul.innerHTML = '';
+    renderSymbolList(data) {
+        const container = document.getElementById('list_symbols');
+        container.innerHTML = '';
 
-        if (!symbols || symbols.length === 0) {
-            ul.innerHTML = '<li style="color:#666; font-style:italic;">No symbols found</li>';
+        const hasExports = data.exports && data.exports.length > 0;
+        const hasImports = data.imports && Object.keys(data.imports).length > 0;
+
+        if (!hasExports && !hasImports) {
+            container.innerHTML = '<div style="color:#666; font-style:italic; padding:10px;">No symbols found</div>';
             return;
         }
 
-        symbols.forEach(s => {
-            const li = document.createElement('li');
-            li.style.justifyContent = 'flex-start';
+        if (hasExports) {
+            const h = document.createElement('div');
+            h.className = 'symbol-section-header';
+            h.innerHTML = `EXPORTS <span class="count-badge">${data.exports.length}</span>`;
+            container.appendChild(h);
 
-            const badge = document.createElement('span');
-            badge.className = `symbol-type st-${s.type.toLowerCase()}`;
-            badge.textContent = s.type === 'IMPORT' ? 'IMP' : 'EXP';
+            const ul = document.createElement('ul');
+            ul.className = 'detail-list';
+            data.exports.forEach(s => {
+                const li = document.createElement('li');
+                li.innerHTML = `<span class="symbol-type st-export">EXP</span> <span class="sym-name">${s}</span>`;
+                ul.appendChild(li);
+            });
+            container.appendChild(ul);
+        }
 
-            const name = document.createElement('span');
-            name.textContent = s.name;
-            name.style.fontFamily = 'monospace';
-            name.style.fontSize = '11px';
-            name.title = s.name;
+        if (hasImports) {
+            const h = document.createElement('div');
+            h.className = 'symbol-section-header';
+            if(hasExports) h.style.marginTop = '16px';
+            h.textContent = 'IMPORTS';
+            container.appendChild(h);
 
-            li.appendChild(badge);
-            li.appendChild(name);
-            ul.appendChild(li);
-        });
+            for (const [lib, syms] of Object.entries(data.imports)) {
+                const details = document.createElement('details');
+
+                const summary = document.createElement('summary');
+                summary.className = 'symbol-lib-summary';
+                summary.innerHTML = `${lib} <span class="count-badge">${syms.length}</span>`;
+                details.appendChild(summary);
+
+                const ul = document.createElement('ul');
+                ul.className = 'detail-list';
+                ul.style.paddingLeft = '10px';
+                ul.style.background = '#1a1a1a';
+
+                syms.forEach(s => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `<span class="symbol-type st-import">IMP</span> <span class="sym-name">${s}</span>`;
+                    ul.appendChild(li);
+                });
+
+                details.appendChild(ul);
+                container.appendChild(details);
+            }
+        }
     },
 
     async updateDetailsPanel(file, loadedDetails, onAddTarget) {
@@ -229,6 +274,8 @@ const UI = {
 
             items.forEach(i => {
                 const li = document.createElement('li');
+                li.style.justifyContent = 'space-between';
+
                 const name = document.createElement('span');
                 name.className = 'detail-list-name';
                 name.textContent = i.name || i.filename;
@@ -267,7 +314,7 @@ const UI = {
 
         document.getElementById('list_needed_by').innerHTML = '<li style="color:#666;">Loading...</li>';
         document.getElementById('list_symlinks_to').innerHTML = '<li style="color:#666;">Loading...</li>';
-        document.getElementById('list_symbols').innerHTML = '<li style="color:#666;">Loading...</li>';
+        document.getElementById('list_symbols').innerHTML = '<div style="color:#666; padding:10px;">Loading...</div>';
 
         try {
             const ctx = await API.getNodeContext(file.path);

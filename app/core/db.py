@@ -2,7 +2,7 @@ import os
 import sqlite3
 from typing import Dict, List, Optional, Tuple
 
-from .models import DependencyLink, ElfType, FileBitness, ResolutionStatus, ScannedFile, SymbolType
+from .models import DependencyLink, ElfType, FileBitness, ResolutionStatus, ScannedFile
 
 DB_PATH = "scan.db"
 
@@ -325,17 +325,52 @@ def search_symbols(query: str) -> List[Dict]:
     return results
 
 
-def get_file_symbols(path: str) -> List[Dict]:
+def get_file_symbols(path: str) -> Dict:
     conn = get_connection()
     cursor = conn.cursor()
 
-    cursor.execute("""
-        SELECT name, type FROM symbols WHERE file_path = ? ORDER BY name ASC
-    """, (path,))
+    cursor.execute("SELECT name, type FROM symbols WHERE file_path = ?", (path,))
+    all_symbols = cursor.fetchall()
 
-    results = [{"name": r['name'], "type": r['type']} for r in cursor.fetchall()]
+    my_exports = [r['name'] for r in all_symbols if r['type'] == 'EXPORT']
+    my_imports = {r['name'] for r in all_symbols if r['type'] == 'IMPORT'}
+
+    cursor.execute("""
+        SELECT resolved_path, dependency_name 
+        FROM dependencies 
+        WHERE source_path = ? AND status = 'RESOLVED'
+    """, (path,))
+    deps = cursor.fetchall()
+
+    imports_map = {}
+
+    for dep in deps:
+        if not my_imports:
+            break
+
+        r_path = dep['resolved_path']
+        d_name = dep['dependency_name']
+
+        cursor.execute("""
+            SELECT name FROM symbols 
+            WHERE file_path = ? AND type = 'EXPORT'
+        """, (r_path,))
+
+        dep_exports = {r['name'] for r in cursor.fetchall()}
+
+        matched = my_imports.intersection(dep_exports)
+        if matched:
+            imports_map[d_name] = sorted(list(matched))
+            my_imports -= matched
+
+    if my_imports:
+        imports_map["Unknown / Unresolved"] = sorted(list(my_imports))
+
     conn.close()
-    return results
+
+    return {
+        "exports": sorted(my_exports), "imports": imports_map
+    }
 
 
 def get_dependency_reasons(source_path: str, target_path: str) -> List[str]:
